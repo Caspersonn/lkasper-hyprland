@@ -1,20 +1,66 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+context: |
+  lkasper-hyprland is a personal NixOS + Hyprland desktop configuration.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Stack:
+  - Nix flakes with flake-parts and vic/import-tree. Systems are declared
+    explicitly as [ "x86_64-linux" "aarch64-linux" ]. NEVER add flake-utils;
+    if a systems fan-out is needed outside flake-parts, use plain
+    nixpkgs.lib.genAttrs.
+  - Home Manager owns all user-facing deployment. Modules live in
+    modules/home-manager/ and are exposed as flake.homeManagerModules.<name>.
+  - Quickshell (QML, Qt 6) is the desktop shell, deployed to ~/.config/quickshell
+    by the lkh-quickshell module. The QML tree lives in quickshell/.
+  - AGS v2 / Astal is the legacy shell. It is out of scope and must not be
+    touched or removed during the Quickshell PoC.
+
+  Theme system:
+  - lkh-themes (modules/home-manager/themes.nix) renders a complete config
+    bundle for every (pair, mode) combination into the Nix store.
+  - ~/.config/lkasper-hyprland/current is a runtime symlink to the active
+    bundle, relinked atomically by theme-apply.
+  - ~/.config/lkasper-hyprland/state holds "<pair> <mode>" and is the single
+    source of truth for the active theme.
+  - theme-apply, theme-state, theme-toggle and theme-switch are the only
+    supported ways to change a theme. Nothing else writes theme state.
+  - Bundle outputs are a public interface. Additions are fine; changing the
+    meaning of an existing output is a breaking change.
+
+  Conventions:
+  - NEVER add comments to code, in any language. Remove existing comments when
+    touching a file. Explanation belongs in OpenSpec artifacts and docs/.
+  - Nix is formatted with nixfmt-style formatting.
+  - Shell scripts are built with pkgs.writeShellApplication and declare their
+    runtimeInputs explicitly.
+  - Prefer file watching over polling. A one-second reload timer is a bug.
+
+  Trackers:
+  - beans owns milestones and epics. OpenSpec owns proposals, designs, specs
+    and all task tracking. One OpenSpec change per epic; the epic bean records
+    the change id.
+
+  Quickshell semantic theming:
+  - ui-theme.json is the shell-facing palette contract: exactly schema, mode,
+    and nine role-named colours, lowercase #rrggbb. It is generated per
+    (pair, mode) by lib/themes.nix and is additive to the existing bundle.
+  - quickshell/theme/UiPalette.qml loads and validates it; Theme.qml derives the
+    semantic tokens. The singleton must NOT be named Palette - QtQuick exports
+    that type and silently wins name resolution.
+  - Components consume semantic intent (Theme.surfaceHover), never palette
+    indexes. bar/ and app-launcher/ are fully migrated; monitor-manager/,
+    notifications/ and osd/ still use the compatibility aliases in Theme.qml.
+
+rules:
+  proposal:
+    - State what changes and why in terms of the semantic theming architecture
+    - Always include a "Non-goals" section; AGS removal and bar redesign are
+      permanently out of scope for this programme
+    - Name the beans epic this change implements
+  design:
+    - Record decisions that were not obvious, including rejected alternatives
+    - Call out anything that touches the (pair, mode) bundle contract
+  tasks:
+    - Every change must include tasks for the test tiers it touches
+    - A task that produces no evidence is not done; name the command that proves it
+    - Keep tasks to chunks of at most two hours

@@ -1,6 +1,6 @@
 ---
 # lkasper-hyprland-r2np
-title: "duplicate child name in GtkStack" warning, 238x per boot (not yet rooted out)
+title: '"duplicate child name in GtkStack" warning, 238x per boot (not yet rooted out)'
 status: todo
 type: bug
 priority: low

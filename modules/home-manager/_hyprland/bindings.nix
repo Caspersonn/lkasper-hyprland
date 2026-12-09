@@ -293,12 +293,24 @@ in
         })
         (mkBind {
           keys = "XF86MonBrightnessUp";
-          dispatcher = execCmd "brightnessctl -e4 -n2 set 5%+";
+          dispatcher = execCmd "brightness up";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86MonBrightnessDown";
-          dispatcher = execCmd "brightnessctl -e4 -n2 set 5%-";
+          dispatcher = execCmd "brightness down";
+          opts = mediaKeys;
+        })
+        (mkBind {
+          keys = "SUPER + CTRL + equal";
+          dispatcher = execCmd "brightness up";
+          description = "[System] Brightness up on focused monitor";
+          opts = mediaKeys;
+        })
+        (mkBind {
+          keys = "SUPER + CTRL + minus";
+          dispatcher = execCmd "brightness down";
+          description = "[System] Brightness down on focused monitor";
           opts = mediaKeys;
         })
 

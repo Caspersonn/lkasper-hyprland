@@ -11,14 +11,18 @@
       };
 
       programs.hyprland =
-        let
-          hyprpkgs = inputs.hyprland.packages."${pkgs.system}";
-        in
+        #let
+        #  hyprpkgs = inputs.hyprland.packages."${pkgs.system}";
+        #in
         {
           enable = true;
-          package = hyprpkgs.hyprland;
-          portalPackage = hyprpkgs.xdg-desktop-portal-hyprland; # Use stable nixpkgs version to fix Qt version mismatch
+          package = pkgs.hyprland;
+          portalPackage = pkgs.xdg-desktop-portal-hyprland;
         };
+
+      boot.kernelModules = [ "i2c-dev" ];
+
+      services.udev.packages = [ pkgs.ddcutil ];
 
       programs.dconf.enable = true;
 
@@ -29,7 +33,7 @@
       xdg.portal = {
         enable = true;
         extraPortals = [
-          pkgs.xdg-desktop-portal-gtk # Provides Settings portal for GTK apps
+          pkgs.xdg-desktop-portal-gtk
         ];
         config = {
           common = {

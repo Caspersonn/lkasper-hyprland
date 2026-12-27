@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import "../theme"
+import "WorkspaceState.js" as WorkspaceState
 
 Scope {
   id: root
@@ -20,6 +21,11 @@ Scope {
   property bool persistWarning:  false
   property var  _openSnapshot:   []
   property bool _isInitialLoad:  false
+  property var  workspaceAssignments: ({})
+  property var  _workspaceBaseline: ({})
+  property bool workspaceFileExists: false
+  property bool workspaceFileMalformed: false
+  property bool workspaceDirty: false
 
   function openEditor() {
     isOpen          = true;
@@ -30,22 +36,25 @@ Scope {
     editState       = [];
     _openSnapshot   = [];
     _isInitialLoad  = true;
+    workspaceAssignments = {};
+    _workspaceBaseline = {};
+    workspaceFileExists = false;
+    workspaceFileMalformed = false;
+    workspaceDirty = false;
     MonitorService.refresh();
   }
 
   function initEditState() {
     const raw = MonitorService.monitors.map(m => Object.assign({}, m));
-
-    // Auto-place newly appeared monitors that land at (0,0) overlapping others
-    const enabled    = raw.filter(m => !m.disabled);
-    const rightEdge  = enabled.reduce((max, m) => {
+    const enabled = raw.filter(m => !m.disabled);
+    const rightEdge = enabled.reduce((max, m) => {
       const atOrigin = m.x === 0 && m.y === 0;
       return atOrigin ? max : Math.max(max, m.x + MonitorUtils.logicalW(m));
     }, 0);
 
     for (const m of raw) {
       if (m.disabled || !(m.x === 0 && m.y === 0)) continue;
-      const others   = enabled.filter(o => o.name !== m.name);
+      const others = enabled.filter(o => o.name !== m.name);
       const overlaps = others.some(o =>
         MonitorUtils.overlapsAABB(m.x, m.y, MonitorUtils.logicalW(m), MonitorUtils.logicalH(m),
                                   o.x, o.y, MonitorUtils.logicalW(o), MonitorUtils.logicalH(o))
@@ -53,12 +62,30 @@ Scope {
       if (overlaps) m.x = rightEdge;
     }
 
-    editState      = raw;
-    _openSnapshot  = MonitorService.monitors.map(m => Object.assign({}, m));
+    editState = raw;
+    _openSnapshot = MonitorService.monitors.map(m => Object.assign({}, m));
     _isInitialLoad = false;
+
+    const resolved = WorkspaceState.resolveAssignments(
+      raw,
+      MonitorService.workspaceFileExists,
+      MonitorService.workspaceFileText
+    );
+    workspaceAssignments = resolved.assignments;
+    _workspaceBaseline = Object.assign({}, resolved.assignments);
+    workspaceFileExists = MonitorService.workspaceFileExists;
+    workspaceFileMalformed = resolved.malformed;
+    workspaceDirty = false;
   }
 
-  // True when any two enabled, non-mirroring monitors overlap
+  function onWorkspaceToggled(workspace) {
+    if (selectedIndex < 0 || selectedIndex >= editState.length) return;
+    const monitor = editState[selectedIndex];
+    if (!monitor || !monitor.name) return;
+    workspaceAssignments = WorkspaceState.toggleWorkspace(workspaceAssignments, workspace, monitor.name);
+    workspaceDirty = WorkspaceState.serializeAssignments(workspaceAssignments) !== WorkspaceState.serializeAssignments(_workspaceBaseline);
+  }
+
   readonly property bool hasOverlap: {
     const enabled = editState.filter(m => !m.disabled && m.mirrorOf === "");
     for (let i = 0; i < enabled.length; i++) {
@@ -85,8 +112,6 @@ Scope {
     }
     applyError = "";
     isApplying = true;
-    // persistToFile is called in onApplyDone success path — not here,
-    // so we never write an invalid config to disk
     MonitorService.apply(editState);
   }
 
@@ -110,7 +135,6 @@ Scope {
     return false;
   }
 
-  // editState mutation helpers — all guarded against out-of-bounds selectedIndex
   function onModeSelected(mode) {
     if (selectedIndex < 0 || selectedIndex >= editState.length) return;
     const parsed = MonitorUtils.parseMode(mode);
@@ -178,15 +202,31 @@ Scope {
     target: MonitorService
 
     function onApplyDone(hasErrors, errorText) {
+      if (hasErrors) {
+        root.isApplying = false;
+        root.applyError = errorText;
+      } else {
+        const persistWorkspace = WorkspaceState.shouldPersistWorkspace(
+          root.workspaceFileExists,
+          root.workspaceFileMalformed,
+          root.workspaceDirty
+        );
+        const content = WorkspaceState.serializeAssignments(root.workspaceAssignments);
+        MonitorService.persistToFile(root.editState);
+        MonitorService.applyWorkspaces(content, persistWorkspace);
+      }
+    }
+
+    function onWorkspacesApplied(hasErrors, errorText) {
       root.isApplying = false;
       if (hasErrors) {
         root.applyError = errorText;
-      } else {
-        // Only persist on confirmed success — never write an invalid config
-        MonitorService.persistToFile(root.editState);
-        root.initEditState();
-        root.isOpen = false;
+        return;
       }
+      root.workspaceFileExists = MonitorService.workspaceFileExists;
+      root.workspaceFileMalformed = false;
+      root.initEditState();
+      root.isOpen = false;
     }
 
     function onMonitorsLoaded() {
@@ -218,7 +258,7 @@ Scope {
 
     anchors { top: true; bottom: true; left: true; right: true }
 
-    // Poll for external hyprctl keyword changes — declared here so canvas id is in scope
+
     Timer {
       id: externalChangePollTimer
       interval: 3000
@@ -230,7 +270,7 @@ Scope {
       onTriggered: MonitorService.refresh()
     }
 
-    // Dark overlay backdrop — closes pickers; click outside card cancels
+
     MouseArea {
       anchors.fill: parent
       onClicked: {
@@ -245,7 +285,7 @@ Scope {
       }
     }
 
-    // Main card
+
     Rectangle {
       anchors.centerIn: parent
       width: 960
@@ -267,7 +307,7 @@ Scope {
         anchors.margins: 16
         spacing: 12
 
-        // Header
+
         RowLayout {
           Layout.fillWidth: true
           spacing: 12
@@ -280,7 +320,7 @@ Scope {
 
           Item { Layout.fillWidth: true }
 
-          // Refresh button
+
           IconButton {
             width: 28; height: 28
             circular:  true
@@ -292,7 +332,7 @@ Scope {
           }
         }
 
-        // Content: canvas + panel
+
         RowLayout {
           Layout.fillWidth: true
           Layout.fillHeight: true
@@ -321,20 +361,22 @@ Scope {
             Layout.fillHeight: true
             visible: root.selectedIndex >= 0 && root.editState.length > 0
 
-            monitor:     visible ? root.editState[root.selectedIndex] : null
-            allMonitors: root.editState
-            theme:       root.theme
-            font:        root.font
+            monitor:              visible ? root.editState[root.selectedIndex] : null
+            allMonitors:          root.editState
+            workspaceAssignments: root.workspaceAssignments
+            theme:                root.theme
+            font:                 root.font
 
             onModeSelected:     mode    => root.onModeSelected(mode)
             onScaleSelected:    scale   => root.onScaleChanged(scale)
             onTransformChanged: t       => root.onTransformChanged(t)
             onEnableToggled:    enabled => root.onEnabledChanged(enabled)
             onMirrorChanged:    name    => root.onMirrorChanged(name)
+            onWorkspaceToggled: workspace => root.onWorkspaceToggled(workspace)
           }
         }
 
-        // Persist warning banner
+
         Rectangle {
           Layout.fillWidth: true
           visible: root.persistWarning
@@ -369,7 +411,7 @@ Scope {
           }
         }
 
-        // Hotplug / external change banner
+
         Rectangle {
           Layout.fillWidth: true
           visible: root.hotplugDetected
@@ -418,7 +460,7 @@ Scope {
           }
         }
 
-        // Error banner
+
         Rectangle {
           id: errorBanner
           Layout.fillWidth: true
@@ -462,7 +504,7 @@ Scope {
           }
         }
 
-        // Footer
+
         RowLayout {
           Layout.fillWidth: true
           spacing: 16

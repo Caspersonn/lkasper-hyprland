@@ -1,26 +1,29 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../theme"
 
 Item {
   id: panel
 
-  // Not required — intentionally null when no monitor is selected
+
   property var monitor:     null
   property var allMonitors: []
+  property var workspaceAssignments: ({})
   required property var theme
   required property string font
 
   signal modeSelected(string mode)
-  signal scaleSelected(real scale)      // not scaleChanged — conflicts with Item.scale built-in
+  signal scaleSelected(real scale)
   signal transformChanged(int transform)
-  signal enableToggled(bool enabled)    // not enabledChanged — conflicts with Item.enabled built-in
+  signal enableToggled(bool enabled)
   signal mirrorChanged(string mirrorOf)
+  signal workspaceToggled(int workspace)
 
   property bool modePickerOpen:   false
   property bool mirrorPickerOpen: false
 
-  // Close open pickers when the selected monitor changes
+
   onMonitorChanged: {
     modePickerOpen   = false;
     mirrorPickerOpen = false;
@@ -28,14 +31,14 @@ Item {
     mirrorDropdown.close();
   }
 
-  // ── Mode dropdown overlay ────────────────────────────────────────────────
+
   Popup {
     id: modeDropdown
     parent: modePill
     x: 0
     y: modePill.height + 4
     width: modePill.width
-    padding: 1  // background border is drawn inward, so contentItem overlaps it without this
+    padding: 1
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
     onOpened: panel.modePickerOpen   = true
@@ -94,14 +97,14 @@ Item {
     }
   }
 
-  // ── Mirror dropdown overlay ──────────────────────────────────────────────
+
   Popup {
     id: mirrorDropdown
     parent: mirrorPill
     x: 0
     y: mirrorPill.height + 4
     width: mirrorPill.width
-    padding: 1  // background border is drawn inward, so contentItem overlaps it without this
+    padding: 1
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
     onOpened: panel.mirrorPickerOpen = true
@@ -157,19 +160,19 @@ Item {
     }
   }
 
-  // All children use optional chaining (monitor?.X) so bindings are safe when monitor is null
+
   ScrollView {
     anchors.fill: parent
     clip: true
     contentWidth: availableWidth
-    // ScrollView is visible but content guards itself against null monitor
+
     visible: panel.monitor !== null
 
     ColumnLayout {
       width: panel.width
       spacing: 12
 
-      // Monitor identity
+
       Text {
         Layout.fillWidth: true
         text: panel.monitor?.name ?? ""
@@ -184,17 +187,17 @@ Item {
         elide: Text.ElideRight
       }
 
-      // Divider
+
       Divider { color: panel.theme.bgBorder }
 
-      // Resolution section
+
       Text {
         text: "Resolution"
         color: panel.theme.textSecondary
         font { pixelSize: 11; family: panel.font }
       }
 
-      // Collapsed mode pill
+
       Rectangle {
         id: modePill
         Layout.fillWidth: true
@@ -238,10 +241,10 @@ Item {
         }
       }
 
-      // Divider
+
       Divider { color: panel.theme.bgBorder }
 
-      // Scale section
+
       Text {
         text: "Scale"
         color: panel.theme.textSecondary
@@ -277,10 +280,10 @@ Item {
         }
       }
 
-      // Divider
+
       Divider { color: panel.theme.bgBorder }
 
-      // Rotation section
+
       Text {
         text: "Rotation"
         color: panel.theme.textSecondary
@@ -331,17 +334,17 @@ Item {
         }
       }
 
-      // Divider
+
       Divider { color: panel.theme.bgBorder }
 
-      // Mirror section
+
       Text {
         text: "Mirror of"
         color: panel.theme.textSecondary
         font { pixelSize: 11; family: panel.font }
       }
 
-      // Mirror collapsed pill
+
       Rectangle {
         id: mirrorPill
         Layout.fillWidth: true
@@ -385,10 +388,10 @@ Item {
         }
       }
 
-      // Divider
+
       Divider { color: panel.theme.bgBorder }
 
-      // Enable / Disable toggle
+
       Rectangle {
         Layout.fillWidth: true
         height: 32
@@ -423,7 +426,52 @@ Item {
         }
       }
 
-      // Bottom spacer
+      Divider { color: Theme.border }
+
+      Text {
+        text: "Workspaces"
+        color: Theme.textSecondary
+        font { pixelSize: 11; family: panel.font }
+      }
+
+      Flow {
+        Layout.fillWidth: true
+        spacing: 4
+
+        Repeater {
+          model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+          Rectangle {
+            id: workspaceTile
+            required property int modelData
+            readonly property string assignedMonitor: panel.workspaceAssignments[String(modelData)] ?? ""
+            readonly property bool assignedHere: assignedMonitor === (panel.monitor?.name ?? "")
+            readonly property bool assignedElsewhere: assignedMonitor !== "" && !assignedHere
+            width: 44
+            height: 28
+            radius: 6
+            color: assignedHere ? Theme.accent : (assignedElsewhere ? Theme.surfaceHover : Theme.surface)
+            border.color: assignedHere ? Theme.accent : (assignedElsewhere ? Theme.borderStrong : Theme.border)
+            border.width: 1
+
+            Text {
+              anchors.centerIn: parent
+              text: workspaceTile.modelData
+              color: workspaceTile.assignedHere ? Theme.background : (workspaceTile.assignedElsewhere ? Theme.textSecondary : Theme.text)
+              font { pixelSize: 11; bold: workspaceTile.assignedHere; family: panel.font }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (panel.monitor !== null) panel.workspaceToggled(workspaceTile.modelData);
+              }
+            }
+          }
+        }
+      }
+
       Item { height: 8 }
     }
   }

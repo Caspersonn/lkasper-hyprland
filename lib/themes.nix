@@ -351,6 +351,8 @@ let
         set -g clock-mode-colour "#${rb.info}"
         set -g copy-mode-match-style "fg=#${rb.bg},bg=#${rb.info}"
         set -g copy-mode-current-match-style "fg=#${rb.bg},bg=#${rb.accent}"
+        set -g popup-style "bg=default"
+        set -g popup-border-style "fg=#${rb.comment},bg=default"
       '';
 
       "btop.theme" = ''

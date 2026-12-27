@@ -62,13 +62,13 @@ in
 
     local function monitor_rank(monitor)
       if monitor.name:match("^eDP") then
-        return 1
+        return 3
       end
       if monitor.name:match("^DP") then
-        return 2
+        return 1
       end
       if monitor.name:match("^HDMI") then
-        return 3
+        return 2
       end
       return 4
     end

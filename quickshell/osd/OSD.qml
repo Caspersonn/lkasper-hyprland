@@ -16,10 +16,9 @@ Scope {
   property real volumeValue: 0
   property bool volumeMuted: false
   property real brightnessValue: 0
-  property real maxBrightness: 1
+  property string brightnessScreen: ""
   property bool _brightnessReady: false
 
-  // PipeWire tracking
   PwObjectTracker {
     objects: [Pipewire.defaultAudioSink]
   }
@@ -46,48 +45,27 @@ Scope {
     onTriggered: root.showVolume = false
   }
 
-  // Brightness monitoring
   FileView {
     id: brightnessFile
-    path: ""
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/brightness/last"
     watchChanges: true
-    onFileChanged: brightnessReadProc.running = true
-  }
-
-  Process {
-    id: brightnessReadProc
-    command: ["brightnessctl", "get"]
-    running: false
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const val = parseInt(text.trim());
-        if (!isNaN(val) && root.maxBrightness > 0) {
-          root.brightnessValue = val / root.maxBrightness;
-          if (root._brightnessReady) {
-            root.showBrightness = true;
-            brightnessHideTimer.restart();
-          }
-          root._brightnessReady = true;
-        }
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      const parts = text().trim().split(" ");
+      const pct = parts.length === 2 ? parseInt(parts[1]) : NaN;
+      const valid = !isNaN(pct);
+      if (valid) {
+        root.brightnessScreen = parts[0];
+        root.brightnessValue = pct / 100;
       }
-    }
-  }
-
-  Process {
-    id: backlightDiscovery
-    command: ["sh", "-c", "p=$(ls -d /sys/class/backlight/*/brightness 2>/dev/null | head -1); [ -n \"$p\" ] && echo \"$p\" && cat \"${p%brightness}max_brightness\""]
-    running: true
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const lines = text.trim().split("\n");
-        if (lines.length >= 2) {
-          const max = parseInt(lines[1]);
-          if (!isNaN(max) && max > 0) root.maxBrightness = max;
-          brightnessFile.path = lines[0];
-          brightnessReadProc.running = true;
-        }
+      if (valid && root._brightnessReady) {
+        root.showBrightness = true;
+        brightnessHideTimer.restart();
       }
+      root._brightnessReady = true;
     }
+    onLoadFailed: root._brightnessReady = true
   }
 
   Timer {
@@ -101,9 +79,10 @@ Scope {
 
     PanelWindow {
       required property var modelData
+      readonly property bool brightnessHere: root.showBrightness && modelData.name === root.brightnessScreen
       screen: modelData
 
-      visible: root.showVolume || root.showBrightness
+      visible: root.showVolume || brightnessHere
       focusable: false
       color: "transparent"
 
@@ -128,7 +107,6 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 12
 
-        // Volume pill — vertical
         Rectangle {
           id: volumePill
           width: 36
@@ -198,7 +176,6 @@ Scope {
           }
         }
 
-        // Brightness pill — vertical
         Rectangle {
           id: brightnessPill
           width: 36
@@ -207,7 +184,7 @@ Scope {
           color: root.theme.bgBase
           border.color: root.theme.bgBorder
           border.width: 1
-          opacity: root.showBrightness ? 1 : 0
+          opacity: brightnessHere ? 1 : 0
 
           Behavior on opacity { NumberAnimation { duration: 150 } }
 

@@ -8,12 +8,12 @@
       defaultPair = if builtins.elem "beach" pairNames then "beach" else builtins.head pairNames;
       wallpapers = lib.concatMap (
         pair:
-        map (mode: "${../../wallpapers + "/${pairs.${pair}.${mode}}"}") [
+        map (mode: "${../../wallpapers + "/${mode}/${pairs.${pair}.${mode}}"}") [
           "light"
           "dark"
         ]
       ) pairNames;
-      defaultWallpaper = "${../../wallpapers + "/${pairs.${defaultPair}.dark}"}";
+      defaultWallpaper = "${../../wallpapers + "/dark/${pairs.${defaultPair}.dark}"}";
     in
     {
       services.hyprpaper = {

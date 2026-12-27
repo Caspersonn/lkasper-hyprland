@@ -11,18 +11,18 @@
       lkh = import ../../lib/themes.nix { inherit lib inputs; };
 
       inherit (lkh)
-        wallpaperRoot
         pairs
         pairNames
         modes
         dataRoot
         themeRoot
         stateDir
-        claimed
+        claimedByMode
         paletteOf
         defaultPair
         defaultMode
         themeFiles
+        wallpaperPath
         ;
 
       inherit (lkh.validation)
@@ -48,13 +48,28 @@
         ) pairNames
       );
 
-      wallpaperFiles = lib.listToAttrs (
-        map (image: {
-          name = "${dataRoot}/wallpapers/${image}";
-          value = {
-            source = wallpaperRoot + "/${image}";
-          };
-        }) claimed
+      modeWallpaperFiles = lib.listToAttrs (
+        lib.concatMap (
+          mode:
+          map (image: {
+            name = "${dataRoot}/wallpapers/${mode}/${image}";
+            value = {
+              source = wallpaperPath mode image;
+            };
+          }) claimedByMode.${mode}
+        ) modes
+      );
+
+      flatWallpaperFiles = lib.listToAttrs (
+        lib.concatMap (
+          mode:
+          map (image: {
+            name = "${dataRoot}/wallpapers/${image}";
+            value = {
+              source = wallpaperPath mode image;
+            };
+          }) claimedByMode.${mode}
+        ) modes
       );
 
       pairsIndex = {
@@ -84,7 +99,7 @@
           }
           {
             assertion = unpaired == [ ];
-            message = "lkh-themes: wallpaper images are not a member of any pair in wallpapers/pairs.nix: ${toString unpaired}";
+            message = "lkh-themes: wallpaper images are not claimed by a pair in their mode directory: ${toString unpaired}";
           }
           {
             assertion = duplicated == [ ];
@@ -92,7 +107,7 @@
           }
           {
             assertion = missingImages == [ ];
-            message = "lkh-themes: wallpapers/pairs.nix references images that do not exist: ${toString missingImages}";
+            message = "lkh-themes: wallpapers/pairs.nix references images that are missing or in the wrong mode directory: ${toString missingImages}";
           }
           {
             assertion = missingPalettes == [ ];
@@ -123,7 +138,7 @@
           theme-switch
         ];
 
-        home.file = bundleFiles // wallpaperFiles // pairsIndex;
+        home.file = bundleFiles // modeWallpaperFiles // flatWallpaperFiles // pairsIndex;
 
         home.activation.lkhThemeCurrent = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           run mkdir -p "${stateDir}"

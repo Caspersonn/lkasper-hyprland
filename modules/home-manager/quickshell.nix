@@ -72,6 +72,13 @@
               { description = "[System] Keyboard shortcuts"; }
             ];
           }
+          {
+            _args = [
+              "SUPER + W"
+              (lib.generators.mkLuaInline ''hl.dsp.exec_cmd("qs ipc call wallpapers toggle")'')
+              { description = "[System] Wallpaper picker"; }
+            ];
+          }
         ];
       };
     };

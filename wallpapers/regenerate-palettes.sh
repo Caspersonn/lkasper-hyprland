@@ -42,19 +42,20 @@ echo "$pairs_json" | jq -r 'to_entries[] | .key as $pair | .value | to_entries[]
       echo "regenerate-palettes: pair '$pair' has unknown role '$mode'" >&2
       exit 1
     fi
-    if [ ! -f "$here/$image" ]; then
-      echo "regenerate-palettes: pair '$pair' role '$mode' references missing image '$image'" >&2
+    image_path="$here/$mode/$image"
+    if [ ! -f "$image_path" ]; then
+      echo "regenerate-palettes: pair '$pair' role '$mode' references missing image '$mode/$image'" >&2
       exit 1
     fi
 
     slug="$(basename "${image%.*}")"
 
-    wallust_run lchansi ansidark16 base16.json "$cfg/$slug.ansi.json" "$here/$image"
-    wallust_run lch dark accents.json "$cfg/$slug.accents.json" "$here/$image"
+    wallust_run lchansi ansidark16 base16.json "$cfg/$slug.ansi.json" "$image_path"
+    wallust_run lch dark accents.json "$cfg/$slug.accents.json" "$image_path"
 
     shell_json="$cfg/$slug.ansi.json"
     if [ "$mode" = "light" ]; then
-      wallust_run lch light16 base16.json "$cfg/$slug.shell.json" "$here/$image"
+      wallust_run lch light16 base16.json "$cfg/$slug.shell.json" "$image_path"
       shell_json="$cfg/$slug.shell.json"
     fi
 

@@ -10,6 +10,7 @@ import "monitor-manager"
 import "notifications"
 import "osd"
 import "keybind-overlay"
+import "wallpaper-picker"
 
 Scope {
     Bar {}
@@ -23,4 +24,6 @@ Scope {
     OSD {}
 
     KeybindOverlay {}
+
+    WallpaperPicker {}
 }

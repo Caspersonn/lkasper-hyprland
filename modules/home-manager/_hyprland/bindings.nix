@@ -70,10 +70,12 @@ in
         (mkBind {
           keys = "SUPER + mouse_down";
           dispatcher = dsp ''focus({ workspace = "e+1" })'';
+          description = "[Workspaces] Next workspace";
         })
         (mkBind {
           keys = "SUPER + mouse_up";
           dispatcher = dsp ''focus({ workspace = "e-1" })'';
+          description = "[Workspaces] Previous workspace";
         })
 
         (mkBind {
@@ -263,79 +265,94 @@ in
         (mkBind {
           keys = "SUPER + mouse:272";
           dispatcher = dsp "window.drag()";
+          description = "[Windows] Drag window";
           opts.mouse = true;
         })
         (mkBind {
           keys = "SUPER + mouse:273";
           dispatcher = dsp "window.resize()";
+          description = "[Windows] Resize window";
           opts.mouse = true;
         })
 
         (mkBind {
           keys = "XF86AudioRaiseVolume";
           dispatcher = execCmd "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+";
+          description = "[Media] Volume up";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86AudioLowerVolume";
           dispatcher = execCmd "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
+          description = "[Media] Volume down";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86AudioMute";
           dispatcher = execCmd "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
+          description = "[Media] Mute audio";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86AudioMicMute";
           dispatcher = execCmd "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
+          description = "[Media] Mute microphone";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86MonBrightnessUp";
           dispatcher = execCmd "brightnessctl -e4 -n2 set 5%+";
+          description = "[Media] Brightness up";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86MonBrightnessDown";
           dispatcher = execCmd "brightnessctl -e4 -n2 set 5%-";
+          description = "[Media] Brightness down";
           opts = mediaKeys;
         })
 
         (mkBind {
           keys = "SUPER + CTRL + SHIFT + W";
           dispatcher = execCmd "powerprofilesctl set power-saver & notify-send -u low 'Power Profile ' 'power-saver'";
+          description = "[Power] Power saver";
           opts.dont_inhibit = true;
         })
         (mkBind {
           keys = "SUPER + CTRL + SHIFT + E";
           dispatcher = execCmd "powerprofilesctl set balanced & notify-send -u low 'Power Profile ' 'balanced'";
+          description = "[Power] Balanced";
           opts.dont_inhibit = true;
         })
         (mkBind {
           keys = "SUPER + CTRL + SHIFT + R";
           dispatcher = execCmd "powerprofilesctl set performance & notify-send -u low 'Power Profile ' 'perfomance'";
+          description = "[Power] Performance";
           opts.dont_inhibit = true;
         })
 
         (mkBind {
           keys = "XF86AudioNext";
           dispatcher = execCmd "playerctl next";
+          description = "[Media] Next track";
           opts = mediaKeys;
         })
         (mkBind {
           keys = "XF86AudioPause";
           dispatcher = execCmd "playerctl play-pause";
+          description = "[Media] Play/pause";
           opts.dont_inhibit = true;
         })
         (mkBind {
           keys = "XF86AudioPlay";
           dispatcher = execCmd "playerctl play-pause";
+          description = "[Media] Play/pause";
           opts.dont_inhibit = true;
         })
         (mkBind {
           keys = "XF86AudioPrev";
           dispatcher = execCmd "playerctl previous";
+          description = "[Media] Previous track";
           opts.dont_inhibit = true;
         })
       ];

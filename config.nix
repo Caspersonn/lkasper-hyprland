@@ -38,34 +38,42 @@ lib: {
         {
           keys = "SUPER + return";
           exec = lib.generators.mkLuaInline "terminal";
+          description = "[Apps] Ghostty";
         }
         {
           keys = "SUPER + E";
           exec = lib.generators.mkLuaInline "fileManager";
+          description = "[Apps] Thunar";
         }
         {
           keys = "SUPER + B";
           exec = lib.generators.mkLuaInline "browser";
+          description = "[Apps] Firefox";
         }
         {
           keys = "SUPER + M";
           exec = lib.generators.mkLuaInline "music";
+          description = "[Apps] Aonsoku";
         }
         {
           keys = "SUPER + O";
           exec = "foot btop";
+          description = "[Apps] Btop";
         }
         {
           keys = "SUPER + D";
           exec = "foot lazydocker";
+          description = "[Apps] Lazydocker";
         }
         {
           keys = "SUPER + G";
           exec = lib.generators.mkLuaInline "messenger";
+          description = "[Apps] Signal";
         }
         {
-          keys = "SUPER + slash";
+          keys = "SUPER + SHIFT + slash";
           exec = lib.generators.mkLuaInline "passwordManager";
+          description = "[Apps] Bitwarden";
         }
       ];
     };

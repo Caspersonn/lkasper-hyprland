@@ -9,6 +9,7 @@ import "app-launcher"
 import "monitor-manager"
 import "notifications"
 import "osd"
+import "keybind-overlay"
 
 Scope {
     Bar {}
@@ -20,4 +21,6 @@ Scope {
     NotificationPopup {}
 
     OSD {}
+
+    KeybindOverlay {}
 }

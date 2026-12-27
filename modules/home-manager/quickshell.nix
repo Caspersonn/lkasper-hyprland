@@ -65,6 +65,13 @@
               { description = "[System] Toggle light dark mode"; }
             ];
           }
+          {
+            _args = [
+              "SUPER + slash"
+              (lib.generators.mkLuaInline ''hl.dsp.exec_cmd("qs ipc call shortcuts toggle")'')
+              { description = "[System] Keyboard shortcuts"; }
+            ];
+          }
         ];
       };
     };

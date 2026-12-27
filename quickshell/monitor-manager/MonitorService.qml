@@ -59,9 +59,7 @@ Singleton {
     const parsed = MonitorUtils.parseMode(m.selectedMode);
     const res = parsed ? `${parsed.w}x${parsed.h}` : m.selectedMode.split("@")[0];
     const rate = parsed ? parsed.rate : m.selectedMode.split("@")[1]?.replace("Hz", "");
-    let fields = `output = "${m.name}", mode = "${res}@${rate}", position = "${m.x}x${m.y}", scale = ${m.scale}`;
-    if (m.transform !== 0) fields += `, transform = ${m.transform}`;
-    if (m.mirrorOf !== "") fields += `, mirror = "${m.mirrorOf}"`;
+    const fields = `output = "${m.name}", disabled = false, mode = "${res}@${rate}", position = "${m.x}x${m.y}", scale = ${m.scale}, transform = ${m.transform}, mirror = "${m.mirrorOf}"`;
     return `hl.monitor({ ${fields} })`;
   }
 

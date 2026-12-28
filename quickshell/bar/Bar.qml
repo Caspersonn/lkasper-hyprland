@@ -13,7 +13,6 @@ Scope {
   property string font: "Hack Nerd Font"
   property bool barVisible: true
 
-  // MPRIS active player
   property var activePlayer: {
     const players = Mpris.players.values;
     if (!players || players.length === 0) return null;
@@ -32,7 +31,6 @@ Scope {
     objects: [Pipewire.defaultAudioSink]
   }
 
-  // Brightness state
   property real brightnessValue: 0
   property real brightnessMax: 1
 
@@ -100,14 +98,12 @@ Scope {
         anchors.leftMargin: 10
         anchors.rightMargin: 10
 
-        // Left section: Time + Workspaces + Now Playing
         Row {
           id: leftSection
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           spacing: 8
 
-          // Time
           Rectangle {
             height: 24
             width: timeDate.width + 16
@@ -145,7 +141,6 @@ Scope {
             }
           }
 
-          // Workspaces
           Row {
             spacing: 4
 
@@ -203,7 +198,6 @@ Scope {
             }
           }
 
-          // Now Playing
           Rectangle {
             height: 24
             width: nowPlayingContent.width + 16
@@ -258,7 +252,6 @@ Scope {
           }
         }
 
-        // Center section: Window Title (truly centered in bar)
         Item {
           anchors.centerIn: parent
           height: parent.height
@@ -277,14 +270,12 @@ Scope {
           }
         }
 
-        // Right section: System Info + System Tray
         Row {
           id: rightSection
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           spacing: 8
 
-          // Volume
           Rectangle {
             height: 24
             width: volContent.width + 12
@@ -353,7 +344,6 @@ Scope {
             }
           }
 
-          // Brightness
           Rectangle {
             height: 24
             width: brightContent.width + 12
@@ -398,11 +388,11 @@ Scope {
             }
           }
 
-          // System Info
           Row {
             id: sysInfo
 
             readonly property color batteryColor: {
+              if (!SystemInfo.hasBattery) return Theme.textSecondary;
               if (SystemInfo.batteryCharging) return Theme.success;
               if (SystemInfo.batteryLevelRaw > 20) return Theme.text;
               if (SystemInfo.batteryLevelRaw > 10) return Theme.warning;
@@ -411,7 +401,6 @@ Scope {
 
             spacing: 4
 
-            // CPU
             Rectangle {
               height: 24
               width: cpuContent.width + 12
@@ -442,7 +431,6 @@ Scope {
               }
             }
 
-            // Network
             Rectangle {
               id: netPill
               height: 24
@@ -494,7 +482,6 @@ Scope {
               }
             }
 
-            // Bluetooth
             Rectangle {
               id: btPill
               height: 24
@@ -574,7 +561,6 @@ Scope {
               }
             }
 
-            // Battery
             Rectangle {
               id: battPill
               height: 24
@@ -582,7 +568,7 @@ Scope {
               radius: 12
               color: Theme.surface
               Accessible.role: Accessible.Button
-              Accessible.name: "Battery: " + SystemInfo.batteryLevel
+              Accessible.name: SystemInfo.hasBattery ? "Battery: " + SystemInfo.batteryLevel : "Power: AC"
 
               BatteryPopup {
                 id: battPopup
@@ -593,7 +579,9 @@ Scope {
               MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: battPopup.visible = !battPopup.visible
+                onClicked: {
+                  if (SystemInfo.hasBattery) battPopup.visible = !battPopup.visible;
+                }
               }
 
               Row {
@@ -618,7 +606,6 @@ Scope {
               }
             }
 
-            // Temperature
             Rectangle {
               height: 24
               width: tempContent.width + 12
@@ -650,10 +637,6 @@ Scope {
             }
           }
 
-          // System Tray
-          // There's an issue that some tray not display correctly.
-          // https://github.com/quickshell-mirror/quickshell/issues/26
-          // https://github.com/quickshell-mirror/quickshell/pull/777
           Rectangle {
             implicitHeight: 24
             implicitWidth: trayIcons.implicitWidth + 4

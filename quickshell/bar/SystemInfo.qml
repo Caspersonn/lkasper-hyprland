@@ -20,9 +20,9 @@ Singleton {
   property string batteryLevel: "0%"
   property string batteryIcon: "󰂎"
   property bool batteryCharging: false
+  property bool hasBattery: true
   property string temperature: "0°C"
 
-  // CPU Usage
   Process {
     id: cpuProc
     command: ["sh", "-c", "top -bn1 | grep 'Cpu(s)' | sed 's/.*, *\\([0-9.]*\\)%* id.*/\\1/' | awk '{print 100 - $1\"%\"}'"]
@@ -35,7 +35,6 @@ Singleton {
     }
   }
 
-  // Memory Usage
   Process {
     id: memProc
     command: ["sh", "-c", "free | grep Mem | awk '{printf \"%.1f%%\", ($3/$2) * 100.0}'"]
@@ -48,7 +47,6 @@ Singleton {
     }
   }
 
-  // Network Info (ethernet takes priority over wifi)
   Process {
     id: netProc
     command: ["sh", "-c", "eth=$(nmcli -t -f type,state dev 2>/dev/null | grep '^ethernet:connected'); if [ -n \"$eth\" ]; then echo 'ethernet:Ethernet'; else wifi=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | grep '^yes' | cut -d: -f2); if [ -n \"$wifi\" ]; then echo \"wifi:$wifi\"; else echo 'disconnected:'; fi; fi"]
@@ -66,7 +64,6 @@ Singleton {
     }
   }
 
-  // Bluetooth Device
   Process {
     id: bluProc
     command: [ "sh", "-c", "if bluetoothctl show 2>/dev/null | grep -q 'Powered: yes'; then echo Enabled; bluetoothctl devices Connected 2>/dev/null | grep -c '^Device'; bluetoothctl devices Connected 2>/dev/null | grep '^Device' | cut -d' ' -f3-; else echo Disabled; fi" ]
@@ -85,17 +82,26 @@ Singleton {
     }
   }
 
-  // Battery
   Process {
     id: batteryProc
-    command: ["sh", "-c", "printf '%s\\n%s' \"$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo '99')\" \"$(cat /sys/class/power_supply/BAT*/status 2>/dev/null || echo 'Discharging')\""]
+    command: ["sh", "-c", "if ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then printf 'BATTERY\\n%s\\n%s' \"$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo '0')\" \"$(cat /sys/class/power_supply/BAT*/status 2>/dev/null || echo 'Discharging')\"; else printf 'AC\\n'; fi"]
     running: true
 
     stdout: StdioCollector {
       onStreamFinished: {
         const lines = text.trim().split("\n")
-        const level = parseInt(lines[0]) || 0
-        const status = (lines[1] || "Discharging").trim()
+        if (lines[0] === "AC") {
+          root.hasBattery = false
+          root.batteryLevelRaw = 0
+          root.batteryLevel = "AC"
+          root.batteryIcon = "󱐥"
+          root.batteryCharging = false
+          return
+        }
+
+        root.hasBattery = true
+        const level = parseInt(lines[1]) || 0
+        const status = (lines[2] || "Discharging").trim()
 
         root.batteryLevelRaw = level
         root.batteryLevel = level + "%"
@@ -116,7 +122,6 @@ Singleton {
     }
   }
 
-  // Temperature
   Process {
     id: tempProc
     command: ["sh", "-c", "sensors 2>/dev/null | grep -E 'Package id 0|Tctl' | head -1 | awk '{print $2}' | sed 's/+//' || echo 'N/A'"]
@@ -129,7 +134,6 @@ Singleton {
     }
   }
 
-  // Update timer
   Timer {
     interval: 2000
     running: true

@@ -13,7 +13,7 @@
         ;
 
       wallpapers = lib.concatMap (
-        mode: map (image: toString (wallpaperPath mode image)) modeImages.${mode}
+        mode: map (image: "${wallpaperPath mode image}") modeImages.${mode}
       ) modes;
     in
     {
@@ -24,7 +24,7 @@
           wallpaper = [
             {
               monitor = "";
-              path = if defaultWallpaperPath == null then "" else toString defaultWallpaperPath;
+              path = if defaultWallpaperPath == null then "" else "${defaultWallpaperPath}";
               fit_mode = "cover";
             }
           ];

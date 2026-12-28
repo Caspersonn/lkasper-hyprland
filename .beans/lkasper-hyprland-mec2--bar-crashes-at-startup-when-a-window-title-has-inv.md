@@ -1,11 +1,11 @@
 ---
 # lkasper-hyprland-mec2
 title: Bar crashes at startup when a window title has invalid UTF-8 (AstalHyprland init fails)
-status: todo
+status: scrapped
 type: bug
 priority: high
 created_at: 2026-07-30T14:40:27Z
-updated_at: 2026-07-30T14:40:27Z
+updated_at: 2026-12-28T11:55:44Z
 ---
 
 Startup crash chain observed 2026-07-30 16:35:
@@ -18,3 +18,5 @@ The portal Settings/Inhibit warnings in the same log are unrelated noise.
 
 Workaround: close/retitle the offending window (rename the project file to ASCII), then restart the shell.
 Fix options: (a) report upstream to Hyprland — IPC should sanitize titles to valid UTF-8 (regression vs sanitizeUtf8 work); (b) AstalHyprland could parse leniently; (c) defensive: shell could null-guard AstalHyprland.get_default() and degrade (no workspaces module) instead of dying.
+
+Closed per user request.

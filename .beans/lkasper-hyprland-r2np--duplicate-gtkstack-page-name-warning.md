@@ -1,11 +1,11 @@
 ---
 # lkasper-hyprland-r2np
 title: '"duplicate child name in GtkStack" warning, 238x per boot (not yet rooted out)'
-status: todo
+status: scrapped
 type: bug
 priority: low
 created_at: 2026-08-25T00:00:00Z
-updated_at: 2026-08-25T00:00:00Z
+updated_at: 2026-12-28T11:55:44Z
 ---
 
     gjs[...]: While adding page: duplicate child name in GtkStack: Troubleshooting
@@ -43,3 +43,5 @@ whether the warning count increases by the expected amount. That would confirm t
 path and identify which name field is being used as the stack page name.
 
 Unrelated to the light/dark theming work (predates it).
+
+Closed per user request.

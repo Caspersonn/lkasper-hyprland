@@ -3,17 +3,18 @@
   flake.homeManagerModules.lkh-hyprpaper =
     { lib, ... }:
     let
-      pairs = import ../../wallpapers/pairs.nix;
-      pairNames = builtins.attrNames pairs;
-      defaultPair = if builtins.elem "beach" pairNames then "beach" else builtins.head pairNames;
+      lkh = import ../../lib/themes.nix { inherit lib; };
+
+      inherit (lkh)
+        modes
+        modeImages
+        wallpaperPath
+        defaultWallpaperPath
+        ;
+
       wallpapers = lib.concatMap (
-        pair:
-        map (mode: "${../../wallpapers + "/${mode}/${pairs.${pair}.${mode}}"}") [
-          "light"
-          "dark"
-        ]
-      ) pairNames;
-      defaultWallpaper = "${../../wallpapers + "/dark/${pairs.${defaultPair}.dark}"}";
+        mode: map (image: toString (wallpaperPath mode image)) modeImages.${mode}
+      ) modes;
     in
     {
       services.hyprpaper = {
@@ -23,7 +24,7 @@
           wallpaper = [
             {
               monitor = "";
-              path = defaultWallpaper;
+              path = if defaultWallpaperPath == null then "" else toString defaultWallpaperPath;
               fit_mode = "cover";
             }
           ];

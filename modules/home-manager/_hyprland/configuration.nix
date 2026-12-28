@@ -49,7 +49,23 @@ in
     local themeConfig = os.getenv("HOME") .. "/.config/lkasper-hyprland/current/hypr.lua"
     local themeChunk = loadfile(themeConfig)
     if themeChunk then
-      pcall(themeChunk)
+      local ok, colors = pcall(themeChunk)
+      if ok and type(colors) == "table" then
+        hl.config({
+          general = {
+            col = {
+              active_border = colors.primary,
+              inactive_border = colors.outline_variant,
+            },
+          },
+          group = {
+            col = {
+              border_active = colors.primary,
+              border_inactive = colors.outline_variant,
+            },
+          },
+        })
+      end
     end
 
     local TRAVEL_MONITOR_DESC = "Invalid Vendor Codename - RTK 0x2555 0x20231128"

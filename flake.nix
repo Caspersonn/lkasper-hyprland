@@ -11,6 +11,10 @@
       url = "github:aylur/ags";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    matugen-themes = {
+      url = "github:InioX/matugen-themes";
+      flake = false;
+    };
     soltty = {
       url = "github:torreirow/soltty";
       inputs.nixpkgs.follows = "nixpkgs";

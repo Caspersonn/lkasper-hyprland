@@ -82,5 +82,22 @@ lib: {
       default = [ ];
       description = "Packages to exclude from the default system packages";
     };
+    wallpaperSync = {
+      repoDir = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Path to the lkasper-hyprland Git checkout used to publish imported wallpapers.";
+      };
+      remote = lib.mkOption {
+        type = lib.types.str;
+        default = "origin";
+        description = "Git remote used when pushing imported wallpapers.";
+      };
+      branch = lib.mkOption {
+        type = lib.types.str;
+        default = "main";
+        description = "Git branch used when pushing imported wallpapers.";
+      };
+    };
   };
 }

@@ -14,18 +14,32 @@ Scope {
   property bool isOpen: false
   property bool loading: false
   property bool switching: false
+  property bool importing: false
   property string errorText: ""
   property string switchError: ""
+  property string importError: ""
+  property string importStatus: ""
   property string mode: ""
-  property string currentPair: ""
+  property string currentId: ""
+  property string syncText: ""
   property var entries: []
   property int selectedIndex: -1
-  property string pendingPair: ""
+  property string pendingId: ""
+  property string targetPath: ""
+  property string selectedPath: ""
   property string _stdoutText: ""
   property bool _stdoutDone: false
   property bool _processExited: false
   property int _exitCode: 0
   property int _exitStatus: 0
+  property string _importOut: ""
+  property bool _importOutDone: false
+  property bool _importExited: false
+  property int _importExitCode: 0
+  property int _importExitStatus: 0
+
+  readonly property string statusText: importError !== "" ? importError : (importStatus !== "" ? importStatus : syncText)
+  readonly property color statusColor: importError !== "" ? Theme.error : (syncText !== "" && importStatus === "" ? Theme.warning : Theme.textMuted)
 
   function focusCard() {
     overlayCard.forceActiveFocus();
@@ -43,20 +57,34 @@ Scope {
     isOpen = true;
     loading = true;
     switching = false;
+    importing = false;
     errorText = "";
     switchError = "";
+    importError = "";
+    importStatus = "";
     mode = "";
-    currentPair = "";
+    currentId = "";
+    syncText = "";
     entries = [];
     selectedIndex = -1;
+    targetPath = "";
+    selectedPath = "";
     resetLoadState();
     loadProc.running = true;
+    if (!retryProc.running) retryProc.running = true;
     Qt.callLater(root.focusCard);
   }
 
   function closeOverlay() {
     isOpen = false;
     loading = false;
+  }
+
+  function refreshEntries() {
+    loading = true;
+    errorText = "";
+    resetLoadState();
+    loadProc.running = true;
   }
 
   function maybeComplete() {
@@ -81,9 +109,10 @@ Scope {
     }
     var result = WallpaperModel.parseSnapshot(raw, wallpaperRoot);
     mode = result.mode || "";
-    currentPair = result.currentPair || "";
+    currentId = result.currentId || "";
     entries = result.entries || [];
     errorText = result.ok ? "" : (result.error || "Unable to read wallpapers");
+    syncText = result.syncPending ? ((result.sync && result.sync.text) ? result.sync.text : "Wallpaper sync pending") : "";
     if (entries.length > 0) {
       var activeIndex = 0;
       for (var i = 0; i < entries.length; i++) {
@@ -99,7 +128,7 @@ Scope {
   }
 
   function moveSelection(delta) {
-    if (root.switching || root.entries.length === 0) return;
+    if (root.switching || root.importing || root.entries.length === 0) return;
     if (root.selectedIndex < 0) {
       root.selectedIndex = 0;
       return;
@@ -111,16 +140,75 @@ Scope {
   }
 
   function selectEntry(entry) {
-    if (root.switching || !entry) return;
+    if (root.switching || root.importing || !entry) return;
     root.switchError = "";
-    root.pendingPair = entry.slug;
+    root.pendingId = entry.id;
     root.switching = true;
     switchProc.running = true;
   }
 
   function selectSelected() {
-    if (root.selectedIndex < 0 || root.selectedIndex >= root.entries.length) return;
+    if (root.importing || root.selectedIndex < 0 || root.selectedIndex >= root.entries.length) return;
     root.selectEntry(root.entries[root.selectedIndex]);
+  }
+
+  function openFileChooser() {
+    if (root.loading || root.switching || root.importing || root.mode === "") return;
+    root.importError = "";
+    root.selectedPath = "";
+    chooserProc.command = [
+      "zenity",
+      "--file-selection",
+      "--title=Add wallpaper (" + root.mode + ")",
+      "--file-filter=Images | *.png *.jpg *.jpeg",
+      "--filename=" + Quickshell.env("HOME") + "/"
+    ];
+    chooserProc.running = true;
+  }
+
+  function startImport(path) {
+    if (root.importing || root.switching || root.mode === "" || path === "") return;
+    root.importError = "";
+    root.importStatus = "Adding to " + root.mode + " mode…";
+    root.targetPath = path;
+    root._importOut = "";
+    root._importOutDone = false;
+    root._importExited = false;
+    root._importExitCode = 0;
+    root._importExitStatus = 0;
+    root.importing = true;
+    importProc.running = true;
+  }
+
+  function maybeImportComplete() {
+    if (!importing) return;
+    if (!_importExited || !_importOutDone) return;
+    importing = false;
+    var result = WallpaperModel.parseImportResult(_importOut);
+    if (_importExitCode !== 0 || _importExitStatus !== 0 || result.status === "error" || !result.ok) {
+      importStatus = "";
+      importError = result.message !== "" ? result.message : "Unable to add wallpaper";
+      return;
+    }
+    importError = "";
+    if (result.pending) {
+      importStatus = "Added " + result.target + " (sync pending)";
+      syncText = result.message !== "" ? result.message : "Wallpaper sync pending";
+    } else {
+      importStatus = "Added " + result.target;
+      syncText = "";
+    }
+    refreshEntries();
+  }
+
+  function handleRetry(raw) {
+    var result = WallpaperModel.parseImportResult(raw);
+    if (result.pending) {
+      syncText = result.message !== "" ? result.message : "Wallpaper sync pending";
+    } else if (result.ok && result.target !== "" && result.target !== "none") {
+      importStatus = "Synced " + result.target;
+      syncText = "";
+    }
   }
 
   IpcHandler {
@@ -137,7 +225,7 @@ Scope {
     command: [
       "sh",
       "-c",
-      "printf 'STATE\\n'; cat \"$HOME/.config/lkasper-hyprland/state\" 2>/dev/null || true; printf '\\nPAIRS\\n'; cat \"$HOME/.local/share/lkasper-hyprland/pairs.json\" 2>/dev/null || true; printf '\\nFILES\\n'; for mode in light dark; do for path in \"$HOME/.local/share/lkasper-hyprland/wallpapers/$mode\"/*; do [ -f \"$path\" ] || continue; printf '%s/%s\\n' \"$mode\" \"${path##*/}\"; done; done"
+      "printf 'STATE\\n'; cat \"$HOME/.config/lkasper-hyprland/state\" 2>/dev/null || true; printf '\\nFILES\\n'; for mode in light dark; do for path in \"$HOME/.local/share/lkasper-hyprland/wallpapers/$mode\"/*; do [ -f \"$path\" ] || continue; printf '%s/%s\\n' \"$mode\" \"${path##*/}\"; done; done; printf '\\nSTATUS\\n'; cat \"$HOME/.local/share/lkasper-hyprland/wallpaper-sync.status\" 2>/dev/null || true"
     ]
     running: false
 
@@ -160,7 +248,7 @@ Scope {
 
   Process {
     id: switchProc
-    command: ["sh", "-c", "theme-switch \"$1\"", "theme-switch", root.pendingPair]
+    command: ["sh", "-c", "theme-switch \"$1\"", "theme-switch", root.pendingId]
     running: false
 
     onExited: (exitCode, exitStatus) => {
@@ -170,6 +258,51 @@ Scope {
       } else {
         root.switchError = "Unable to switch wallpaper";
       }
+    }
+  }
+
+  Process {
+    id: chooserProc
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.selectedPath = text.trim()
+    }
+    onExited: (exitCode, exitStatus) => {
+      if (exitCode === 0 && exitStatus === 0 && root.selectedPath !== "") {
+        root.startImport(root.selectedPath);
+      }
+      root.selectedPath = "";
+    }
+  }
+
+  Process {
+    id: importProc
+    command: ["sh", "-c", "exec wallpaper-add \"$1\" \"$2\" 2>&1", "wallpaper-add", root.mode, root.targetPath]
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root._importOut = text;
+        root._importOutDone = true;
+        root.maybeImportComplete();
+      }
+    }
+    onExited: (exitCode, exitStatus) => {
+      root._importExitCode = exitCode;
+      root._importExitStatus = exitStatus;
+      root._importExited = true;
+      root.maybeImportComplete();
+    }
+  }
+
+  Process {
+    id: retryProc
+    command: ["sh", "-c", "exec wallpaper-add --retry 2>&1"]
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.handleRetry(text)
     }
   }
 
@@ -253,6 +386,35 @@ Scope {
             font.family: root.font
           }
 
+          Rectangle {
+            id: addButton
+            Layout.alignment: Qt.AlignVCenter
+            width: addLabel.implicitWidth + 22
+            height: 28
+            radius: 6
+            color: addArea.containsMouse && !root.importing && !root.switching && !root.loading ? Theme.surfaceHover : Theme.surface
+            border.color: root.importing ? Theme.border : Theme.accentMuted
+            border.width: 1
+            opacity: root.importing || root.switching || root.loading ? 0.5 : 1.0
+
+            Text {
+              id: addLabel
+              anchors.centerIn: parent
+              text: root.importing ? "Adding…" : "+ Add"
+              color: Theme.text
+              font.pixelSize: 11
+              font.family: root.font
+            }
+
+            MouseArea {
+              id: addArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.openFileChooser()
+            }
+          }
+
           Item {
             Layout.fillWidth: true
           }
@@ -276,9 +438,9 @@ Scope {
 
         Text {
           Layout.fillWidth: true
-          visible: root.switchError !== ""
-          text: root.switchError
-          color: Theme.error
+          visible: root.statusText !== ""
+          text: root.statusText
+          color: root.statusColor
           font.pixelSize: 11
           font.family: root.font
           elide: Text.ElideRight
@@ -394,7 +556,7 @@ Scope {
                 cursorShape: Qt.PointingHandCursor
 
                 onEntered: {
-                  if (!root.switching) root.selectedIndex = tile.index;
+                  if (!root.switching && !root.importing) root.selectedIndex = tile.index;
                 }
 
                 onClicked: {

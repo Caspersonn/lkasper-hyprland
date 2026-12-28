@@ -545,6 +545,22 @@
         "type": "github"
       }
     },
+    "matugen-themes": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793551880,
+        "narHash": "sha256-gknya2uOq1YaHNWhLGQ8rwpQ+OF8ia/UXFufOfIF5bI=",
+        "owner": "InioX",
+        "repo": "matugen-themes",
+        "rev": "81dbb64821cd1716371a7590bfab245c0af0d19a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "InioX",
+        "repo": "matugen-themes",
+        "type": "github"
+      }
+    },
     "nix-colors": {
       "inputs": {
         "base16-schemes": "base16-schemes",
@@ -688,6 +704,7 @@
         "home-manager": "home-manager",
         "hyprland": "hyprland",
         "import-tree": "import-tree",
+        "matugen-themes": "matugen-themes",
         "nix-colors": "nix-colors",
         "nixpkgs": "nixpkgs_3",
         "soltty": "soltty",
@@ -832,6 +849,11 @@
         "owner": "hyprwm",
         "repo": "xdg-desktop-portal-hyprland",
         "type": "github"
+      }
+    },
+    "lkasper-hyprland": {
+      "locked": {
+        "rev": "9ff0cb793f0520c51f5ea8971a04f7875a6fd7db"
       }
     }
   },

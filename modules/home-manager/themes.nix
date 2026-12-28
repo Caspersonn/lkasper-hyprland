@@ -8,75 +8,68 @@
       ...
     }:
     let
-      lkh = import ../../lib/themes.nix { inherit lib inputs; };
+      lkh = import ../../lib/themes.nix { inherit lib; };
 
       inherit (lkh)
-        pairs
-        pairNames
-        modes
         dataRoot
         themeRoot
         stateDir
-        claimedByMode
-        paletteOf
-        defaultPair
+        modes
+        modeImages
         defaultMode
-        themeFiles
+        defaultWallpaperId
         wallpaperPath
         ;
+      inherit (lkh.validation) invalidImages duplicateImages;
 
-      inherit (lkh.validation)
-        unpaired
-        duplicated
-        missingImages
-        missingPalettes
-        malformed
-        ;
+      cfg = config."lkasper-hyprland";
+      templateRoot = ./matugen-templates;
+      matugenThemes = inputs.matugen-themes;
 
-      bundleFiles = lib.listToAttrs (
-        lib.concatMap (
-          pair:
-          lib.concatMap (
-            mode:
-            lib.mapAttrsToList (name: content: {
-              name = "${themeRoot}/${pair}/${mode}/${name}";
-              value = {
-                text = content;
-              };
-            }) (themeFiles pair mode)
-          ) modes
-        ) pairNames
-      );
+      templateBlock = name: input: output: ''
+        [templates.${name}]
+        input_path = "${input}"
+        output_path = "${output}"
+      '';
 
-      modeWallpaperFiles = lib.listToAttrs (
+      matugenConfig = ''
+        [config]
+        version_check = false
+        prefer = "saturation"
+      ''
+      + lib.concatStringsSep "\n" [
+        (templateBlock "ui_theme" "${templateRoot}/ui-theme.json" "/ui-theme.json")
+        (templateBlock "wallpaper_path" "${templateRoot}/wallpaper.path" "/wallpaper.path")
+        (templateBlock "colors" "${templateRoot}/colors.json" "/colors.json")
+        (templateBlock "colors_ansi" "${templateRoot}/colors-ansi.json" "/colors-ansi.json")
+        (templateBlock "nvim" "${templateRoot}/nvim.lua" "/nvim.lua")
+        (templateBlock "foot" "${templateRoot}/foot.ini" "/foot.ini")
+        (templateBlock "fish" "${templateRoot}/fish.fish" "/fish.fish")
+        (templateBlock "tmux" "${templateRoot}/tmux.conf" "/tmux.conf")
+        (templateBlock "starship" "${templateRoot}/starship.toml" "/starship.toml")
+        (templateBlock "hyprlock" "${templateRoot}/hyprlock.conf" "/hyprlock.conf")
+        (templateBlock "ghostty" "${matugenThemes}/templates/ghostty" "/ghostty")
+        (templateBlock "btop" "${matugenThemes}/templates/btop.theme" "/btop.theme")
+        (templateBlock "clipse" "${matugenThemes}/templates/clipse_theme.json" "/clipse-theme.json")
+        (templateBlock "gtk" "${matugenThemes}/templates/gtk-colors.css" "/gtk.css")
+        (templateBlock "opencode" "${matugenThemes}/templates/opencode-colors.json" "/opencode.json")
+        (templateBlock "yazi" "${matugenThemes}/templates/yazi-theme.toml" "/yazi-theme.toml")
+        (templateBlock "hyprland" "${matugenThemes}/templates/hyprland-colors.lua" "/hypr.lua")
+      ];
+
+      seedWallpapers = lib.concatStringsSep "\n" (
         lib.concatMap (
           mode:
-          map (image: {
-            name = "${dataRoot}/wallpapers/${mode}/${image}";
-            value = {
-              source = wallpaperPath mode image;
-            };
-          }) claimedByMode.${mode}
+          map (image: ''
+            run install -D -m 0644 ${lib.escapeShellArg (toString (wallpaperPath mode image))} "$HOME/${dataRoot}/wallpapers/${mode}/${image}"
+          '') modeImages.${mode}
         ) modes
       );
 
-      flatWallpaperFiles = lib.listToAttrs (
-        lib.concatMap (
-          mode:
-          map (image: {
-            name = "${dataRoot}/wallpapers/${image}";
-            value = {
-              source = wallpaperPath mode image;
-            };
-          }) claimedByMode.${mode}
-        ) modes
-      );
-
-      pairsIndex = {
-        "${dataRoot}/pairs.json".text = builtins.toJSON pairs;
+      themeCommands = import ../../lib/theme-commands.nix {
+        inherit pkgs lib lkh;
+        wallpaperSync = cfg.wallpaperSync;
       };
-
-      themeCommands = import ../../lib/theme-commands.nix { inherit pkgs lib lkh; };
 
       inherit (themeCommands)
         migrateCurrent
@@ -84,43 +77,23 @@
         theme-state
         theme-toggle
         theme-switch
+        wallpaper-add
         ;
     in
     {
       options."lkasper-hyprland" = (import ../../config.nix lib).lkasperHyprlandOptions;
 
-      imports = [ inputs.nix-colors.homeManagerModules.default ];
-
       config = {
         assertions = [
           {
-            assertion = malformed == [ ];
-            message = "lkh-themes: wallpaper pairs must declare exactly a light and a dark member; malformed: ${toString malformed}";
+            assertion = invalidImages == [ ];
+            message = "lkh-themes: unsupported wallpaper images (use .png, .jpg, or .jpeg): ${toString invalidImages}";
           }
           {
-            assertion = unpaired == [ ];
-            message = "lkh-themes: wallpaper images are not claimed by a pair in their mode directory: ${toString unpaired}";
-          }
-          {
-            assertion = duplicated == [ ];
-            message = "lkh-themes: wallpaper images are claimed by more than one pair role: ${toString duplicated}";
-          }
-          {
-            assertion = missingImages == [ ];
-            message = "lkh-themes: wallpapers/pairs.nix references images that are missing or in the wrong mode directory: ${toString missingImages}";
-          }
-          {
-            assertion = missingPalettes == [ ];
-            message = "lkh-themes: no committed palette for: ${toString missingPalettes} (run wallpapers/regenerate-palettes.sh)";
+            assertion = duplicateImages == [ ];
+            message = "lkh-themes: duplicate wallpaper IDs in the same mode: ${toString duplicateImages}";
           }
         ];
-
-        colorScheme = {
-          slug = "${defaultPair}-${defaultMode}";
-          name = "${defaultPair} ${defaultMode}";
-          author = "wallust (wallpaper-derived)";
-          palette = paletteOf pairs.${defaultPair}.${defaultMode};
-        };
 
         gtk = {
           enable = true;
@@ -132,13 +105,15 @@
 
         home.packages = [
           pkgs.libadwaita
+          pkgs.matugen
           theme-apply
           theme-state
           theme-toggle
           theme-switch
+          wallpaper-add
         ];
 
-        home.file = bundleFiles // modeWallpaperFiles // flatWallpaperFiles // pairsIndex;
+        xdg.configFile."matugen/config.toml".text = matugenConfig;
 
         home.activation.lkhThemeCurrent = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
           run mkdir -p "${stateDir}"
@@ -148,7 +123,10 @@
           run mkdir -p "$HOME/.config/gtk-4.0"
           run mkdir -p "$HOME/.config/opencode/themes"
           run mkdir -p "$HOME/.config/clipse"
-
+          run mkdir -p "$HOME/.config/yazi"
+          run mkdir -p "$HOME/${dataRoot}/wallpapers/light"
+          run mkdir -p "$HOME/${dataRoot}/wallpapers/dark"
+          ${seedWallpapers}
           run rm -f "$HOME/.config/hypr/theme.conf"
 
           if command -v systemctl >/dev/null 2>&1; then
@@ -157,12 +135,22 @@
 
           ${migrateCurrent}
 
-          if [ ! -L "${stateDir}/current" ] || [ ! -d "${stateDir}/current" ]; then
-            run ln -sfn "$HOME/${themeRoot}/${defaultPair}/${defaultMode}" "${stateDir}/current"
+          state_file="${stateDir}/state"
+          target_id="${defaultWallpaperId}"
+          target_mode="${defaultMode}"
+          if [ -f "$state_file" ]; then
+            read -r saved_id saved_mode < "$state_file" || true
+            if [ -n "''${saved_id:-}" ]; then
+              target_id="$saved_id"
+            fi
+            if [ "$saved_mode" = "light" ] || [ "$saved_mode" = "dark" ]; then
+              target_mode="$saved_mode"
+            fi
           fi
-
-          if [ ! -f "${stateDir}/state" ]; then
-            run printf '%s %s\n' "${defaultPair}" "${defaultMode}" > "${stateDir}/state"
+          if [ -n "$target_id" ]; then
+            if ! LKH_THEME_SKIP_RELOAD=1 ${lib.getExe theme-apply} "$target_id" "$target_mode"; then
+              echo "lkh-themes: failed to generate runtime theme bundle for '$target_id' ($target_mode)" >&2
+            fi
           fi
 
           run ln -sfn "${stateDir}/current/btop.theme" "$HOME/.config/btop/themes/lkh-runtime.theme"
@@ -172,6 +160,7 @@
           run ln -sfn "${stateDir}/current/gtk.css" "$HOME/.config/gtk-4.0/gtk.css"
           run ln -sfn "${stateDir}/current/opencode.json" "$HOME/.config/opencode/themes/opencode.json"
           run ln -sfn "${stateDir}/current/clipse-theme.json" "$HOME/.config/clipse/custom_theme.json"
+          run ln -sfn "${stateDir}/current/yazi-theme.toml" "$HOME/.config/yazi/theme.toml"
         '';
       };
     };

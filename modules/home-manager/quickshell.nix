@@ -22,6 +22,7 @@
 
       home.packages = with pkgs; [
         brightnessctl
+        zenity
       ];
 
       home.sessionVariables = {

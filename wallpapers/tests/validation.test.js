@@ -6,179 +6,126 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
-const themesSource = fs.readFileSync(path.join(repoRoot, "lib", "themes.nix"), "utf8");
 
-function makeFixture({ pairs, files, palettes }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lkh-wallpapers-"));
+function makeFixture(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lkh-wallpaper-validation-"));
   fs.mkdirSync(path.join(root, "lib"), { recursive: true });
-  fs.writeFileSync(path.join(root, "lib", "themes.nix"), themesSource);
-  const wallpaperRoot = path.join(root, "wallpapers");
-  fs.mkdirSync(path.join(wallpaperRoot, "light"), { recursive: true });
-  fs.mkdirSync(path.join(wallpaperRoot, "dark"), { recursive: true });
-  fs.mkdirSync(path.join(wallpaperRoot, "palettes"), { recursive: true });
-  fs.writeFileSync(path.join(wallpaperRoot, "pairs.nix"), pairs);
-  for (const file of files) {
-    fs.writeFileSync(path.join(wallpaperRoot, file), "");
-  }
-  for (const file of palettes) {
-    fs.writeFileSync(path.join(wallpaperRoot, "palettes", file), "{}");
+  fs.mkdirSync(path.join(root, "wallpapers", "light"), { recursive: true });
+  fs.mkdirSync(path.join(root, "wallpapers", "dark"), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, "lib", "themes.nix"), path.join(root, "lib", "themes.nix"));
+  for (const [relativePath, content] of Object.entries(files)) {
+    const fullPath = path.join(root, relativePath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, content);
   }
   return root;
 }
 
-function evaluateValidation(root) {
-  const expression = `let
-    flake = builtins.getFlake ${JSON.stringify(repoRoot)};
-    lib = flake.inputs.nixpkgs.lib;
-    lkh = import ${JSON.stringify(path.join(root, "lib", "themes.nix"))} {
-      inherit lib;
-      inputs = {
-        nix-colors = {
-          lib = {
-            conversions = {
-              hexToRGBString = _: _: "";
-            };
-          };
-        };
-      };
-    };
-  in lkh.validation`;
-  const output = execFileSync("nix", ["eval", "--impure", "--json", "--expr", expression], {
-    encoding: "utf8",
-  });
+function evaluateValidation(fixtureRoot) {
+  const expression = `let flake = builtins.getFlake ${JSON.stringify(repoRoot)}; lib = flake.inputs.nixpkgs.lib; lkh = import ${JSON.stringify(path.join(fixtureRoot, "lib", "themes.nix"))} { inherit lib; }; in lkh.validation`;
+  const output = execFileSync(
+    "nix",
+    ["eval", "--impure", "--json", "--expr", expression],
+    { encoding: "utf8" }
+  );
   return JSON.parse(output);
 }
 
-function withFixture(options, body) {
-  const root = makeFixture(options);
+function withFixture(files, callback) {
+  const root = makeFixture(files);
   try {
-    body(evaluateValidation(root));
+    callback(root);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
-test("valid light and dark paired directories pass validation", () => {
+test("independent light and dark images with supported extensions pass", () => {
   withFixture(
     {
-      pairs: `{
-        beach = {
-          light = "beach-light.png";
-          dark = "beach-dark.png";
-        };
-      }`,
-      files: ["light/beach-light.png", "dark/beach-dark.png"],
-      palettes: ["beach-light.json", "beach-dark.json"],
+      "wallpapers/light/beach.png": "light beach",
+      "wallpapers/light/ghibli.jpg": "light ghibli",
+      "wallpapers/dark/beach.png": "dark beach",
+      "wallpapers/dark/ghibli.jpeg": "dark ghibli"
     },
-    (validation) => {
-      assert.deepEqual(validation.unpaired, []);
-      assert.deepEqual(validation.duplicated, []);
-      assert.deepEqual(validation.missingImages, []);
-      assert.deepEqual(validation.missingPalettes, []);
-      assert.deepEqual(validation.malformed, []);
+    (root) => {
+      assert.deepEqual(evaluateValidation(root), {
+        invalidImages: [],
+        duplicateImages: []
+      });
     }
   );
 });
 
-test("unpaired image in a mode directory is reported with its path", () => {
+test("a single image in only one mode is valid", () => {
   withFixture(
     {
-      pairs: `{
-        beach = {
-          light = "beach-light.png";
-          dark = "beach-dark.png";
-        };
-      }`,
-      files: ["light/beach-light.png", "dark/beach-dark.png", "light/orphan.png"],
-      palettes: ["beach-light.json", "beach-dark.json"],
+      "wallpapers/light/solo.png": "only light"
     },
-    (validation) => {
-      assert.deepEqual(validation.unpaired, ["light/orphan.png"]);
+    (root) => {
+      assert.deepEqual(evaluateValidation(root), {
+        invalidImages: [],
+        duplicateImages: []
+      });
     }
   );
 });
 
-test("duplicate claim names the offending image and pair roles", () => {
+test("unsupported image extensions are reported per mode", () => {
   withFixture(
     {
-      pairs: `{
-        beach = {
-          light = "shared-light.png";
-          dark = "beach-dark.png";
-        };
-        ghibli = {
-          light = "shared-light.png";
-          dark = "ghibli-dark.png";
-        };
-      }`,
-      files: [
-        "light/shared-light.png",
-        "dark/beach-dark.png",
-        "dark/ghibli-dark.png",
-      ],
-      palettes: ["shared-light.json", "beach-dark.json", "ghibli-dark.json"],
+      "wallpapers/light/beach.png": "ok",
+      "wallpapers/light/notes.txt": "invalid",
+      "wallpapers/light/.hidden.png": "invalid",
+      "wallpapers/dark/photo.webp": "invalid"
     },
-    (validation) => {
-      assert.equal(validation.duplicated.length, 1);
-      assert.match(validation.duplicated[0], /shared-light\.png/);
-      assert.match(validation.duplicated[0], /beach\.light/);
-      assert.match(validation.duplicated[0], /ghibli\.light/);
-    }
-  );
-});
-
-test("wrong-role image referenced from the opposite mode directory is rejected", () => {
-  withFixture(
-    {
-      pairs: `{
-        beach = {
-          light = "beach-dark.png";
-          dark = "other-dark.png";
-        };
-      }`,
-      files: ["dark/beach-dark.png", "dark/other-dark.png"],
-      palettes: ["beach-dark.json", "other-dark.json"],
-    },
-    (validation) => {
-      assert.deepEqual(validation.missingImages, [
-        "beach.light -> beach-dark.png is in the wrong mode directory",
+    (root) => {
+      const result = evaluateValidation(root);
+      assert.deepEqual(result.invalidImages, [
+        "light/notes.txt",
+        "dark/photo.webp"
       ]);
-      assert.deepEqual(validation.unpaired, ["dark/beach-dark.png"]);
+      assert.deepEqual(result.duplicateImages, []);
     }
   );
 });
 
-test("missing referenced image is reported with pair role and mode path", () => {
+test("duplicate stems in one mode are reported", () => {
   withFixture(
     {
-      pairs: `{
-        beach = {
-          light = "beach-light.png";
-          dark = "missing-dark.png";
-        };
-      }`,
-      files: ["light/beach-light.png"],
-      palettes: ["beach-light.json", "missing-dark.json"],
+      "wallpapers/light/beach.png": "one",
+      "wallpapers/light/beach.jpg": "two",
+      "wallpapers/dark/beach.png": "allowed across modes"
     },
-    (validation) => {
-      assert.deepEqual(validation.missingImages, ["beach.dark -> dark/missing-dark.png"]);
+    (root) => {
+      assert.deepEqual(evaluateValidation(root), {
+        invalidImages: [],
+        duplicateImages: ["light/beach"]
+      });
     }
   );
 });
 
-test("malformed pair missing a role is reported", () => {
+test("duplicate dark stems are reported", () => {
   withFixture(
     {
-      pairs: `{
-        beach = {
-          light = "beach-light.png";
-        };
-      }`,
-      files: ["light/beach-light.png"],
-      palettes: ["beach-light.json"],
+      "wallpapers/dark/ghibli.png": "one",
+      "wallpapers/dark/ghibli.jpeg": "two"
     },
-    (validation) => {
-      assert.deepEqual(validation.malformed, ["beach"]);
+    (root) => {
+      assert.deepEqual(evaluateValidation(root), {
+        invalidImages: [],
+        duplicateImages: ["dark/ghibli"]
+      });
     }
   );
+});
+
+test("empty mode directories are valid", () => {
+  withFixture({}, (root) => {
+    assert.deepEqual(evaluateValidation(root), {
+      invalidImages: [],
+      duplicateImages: []
+    });
+  });
 });

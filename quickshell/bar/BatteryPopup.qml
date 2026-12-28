@@ -190,8 +190,8 @@ PopupWindow {
       RowLayout {
         Layout.fillWidth: true
 
-        Text {
-          text: "Battery"
+         Text {
+          text: SystemInfo.hasBattery ? "Battery" : "AC Powered"
           color: Theme.text
           font.pixelSize: 13
           font.bold: true
@@ -201,6 +201,7 @@ PopupWindow {
         Item { Layout.fillWidth: true }
 
         Text {
+          visible: SystemInfo.hasBattery
           text: popup.percent + "%"
           color: Theme.textSecondary
           font.pixelSize: 13
@@ -210,6 +211,7 @@ PopupWindow {
 
       Rectangle {
         Layout.fillWidth: true
+        visible: SystemInfo.hasBattery
         implicitHeight: 6
         radius: 3
         color: Theme.surface
@@ -235,6 +237,7 @@ PopupWindow {
       }
 
       Text {
+        visible: SystemInfo.hasBattery
         Layout.topMargin: 2
         text: "Power source:  " + (UPower.onBattery ? "Battery" : "Power Adapter")
         color: Theme.textSecondary
@@ -243,6 +246,7 @@ PopupWindow {
       }
 
       Text {
+        visible: SystemInfo.hasBattery
         text: {
           if (popup.full) return "Fully charged";
           if (popup.charging) {

@@ -580,7 +580,7 @@ Scope {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                  if (SystemInfo.hasBattery) battPopup.visible = !battPopup.visible;
+                  battPopup.visible = !battPopup.visible;
                 }
               }
 

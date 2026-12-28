@@ -94,7 +94,7 @@ Singleton {
           root.hasBattery = false
           root.batteryLevelRaw = 0
           root.batteryLevel = "AC"
-          root.batteryIcon = "󱐥"
+          root.batteryIcon = "󰚥"
           root.batteryCharging = false
           return
         }

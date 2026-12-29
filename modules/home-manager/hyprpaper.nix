@@ -1,20 +1,28 @@
 { ... }:
 {
   flake.homeManagerModules.lkh-hyprpaper =
-    { lib, ... }:
+    { config, lib, ... }:
     let
       lkh = import ../../lib/themes.nix { inherit lib; };
 
       inherit (lkh)
         modes
         modeImages
-        wallpaperPath
-        defaultWallpaperPath
+        defaultMode
+        defaultWallpaperFile
         ;
 
+      runtimeWallpaperRoot = "${config.home.homeDirectory}/${lkh.dataRoot}/wallpapers";
+
       wallpapers = lib.concatMap (
-        mode: map (image: "${wallpaperPath mode image}") modeImages.${mode}
+        mode: map (image: "${runtimeWallpaperRoot}/${mode}/${image}") modeImages.${mode}
       ) modes;
+
+      defaultWallpaper =
+        if defaultWallpaperFile == null then
+          ""
+        else
+          "${runtimeWallpaperRoot}/${defaultMode}/${defaultWallpaperFile}";
     in
     {
       services.hyprpaper = {
@@ -24,7 +32,7 @@
           wallpaper = [
             {
               monitor = "";
-              path = if defaultWallpaperPath == null then "" else "${defaultWallpaperPath}";
+              path = defaultWallpaper;
               fit_mode = "cover";
             }
           ];

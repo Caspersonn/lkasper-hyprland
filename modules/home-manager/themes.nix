@@ -14,11 +14,11 @@
         dataRoot
         themeRoot
         stateDir
+        wallpaperRoot
         modes
         modeImages
         defaultMode
         defaultWallpaperId
-        wallpaperPath
         ;
       inherit (lkh.validation) invalidImages duplicateImages;
 
@@ -57,11 +57,13 @@
         (templateBlock "hyprland" "${matugenThemes}/templates/hyprland-colors.lua" "/hypr.lua")
       ];
 
+      wallpapersStore = "${wallpaperRoot}";
+
       seedWallpapers = lib.concatStringsSep "\n" (
         lib.concatMap (
           mode:
           map (image: ''
-            run install -D -m 0644 ${lib.escapeShellArg "${wallpaperPath mode image}"} "$HOME/${dataRoot}/wallpapers/${mode}/${image}"
+            run install -D -m 0644 ${lib.escapeShellArg "${wallpapersStore}/${mode}/${image}"} "$HOME/${dataRoot}/wallpapers/${mode}/${image}"
           '') modeImages.${mode}
         ) modes
       );

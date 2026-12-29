@@ -68,6 +68,28 @@
         ) modes
       );
 
+      pruneWallpapers = lib.concatMapStringsSep "\n" (
+        mode:
+        let
+          keepChecks = lib.concatMapStringsSep "\n" (image: ''
+            if [ "$runtime_name" = ${lib.escapeShellArg image} ]; then
+              keep=1
+            fi
+          '') modeImages.${mode};
+        in
+        ''
+          for runtime_path in "$HOME/${dataRoot}/wallpapers/${mode}"/*; do
+            [ -e "$runtime_path" ] || continue
+            runtime_name="''${runtime_path##*/}"
+            keep=0
+            ${keepChecks}
+            if [ "$keep" = 0 ]; then
+              rm -f -- "$runtime_path"
+            fi
+          done
+        ''
+      ) modes;
+
       themeCommands = import ../../lib/theme-commands.nix {
         inherit pkgs lib lkh;
         wallpaperSync = cfg.wallpaperSync;
@@ -80,6 +102,7 @@
         theme-toggle
         theme-switch
         wallpaper-add
+        wallpaper-remove
         ;
     in
     {
@@ -113,6 +136,7 @@
           theme-toggle
           theme-switch
           wallpaper-add
+          wallpaper-remove
         ];
 
         xdg.configFile."matugen/config.toml".text = matugenConfig;
@@ -129,6 +153,9 @@
           run mkdir -p "$HOME/${dataRoot}/wallpapers/light"
           run mkdir -p "$HOME/${dataRoot}/wallpapers/dark"
           ${seedWallpapers}
+          if [ ! -f "$HOME/${dataRoot}/wallpaper-sync.status" ]; then
+            ${pruneWallpapers}
+          fi
           run rm -f "$HOME/.config/hypr/theme.conf"
 
           if command -v systemctl >/dev/null 2>&1; then

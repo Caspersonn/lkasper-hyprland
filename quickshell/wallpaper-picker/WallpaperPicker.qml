@@ -15,6 +15,7 @@ Scope {
   property bool loading: false
   property bool switching: false
   property bool importing: false
+  property bool removing: false
   property string errorText: ""
   property string switchError: ""
   property string importError: ""
@@ -27,6 +28,7 @@ Scope {
   property string pendingId: ""
   property string targetPath: ""
   property string selectedPath: ""
+  property string pendingRemoveFile: ""
   property string _stdoutText: ""
   property bool _stdoutDone: false
   property bool _processExited: false
@@ -37,6 +39,11 @@ Scope {
   property bool _importExited: false
   property int _importExitCode: 0
   property int _importExitStatus: 0
+  property string _removeOut: ""
+  property bool _removeOutDone: false
+  property bool _removeExited: false
+  property int _removeExitCode: 0
+  property int _removeExitStatus: 0
 
   readonly property string statusText: importError !== "" ? importError : (importStatus !== "" ? importStatus : syncText)
   readonly property color statusColor: importError !== "" ? Theme.error : (syncText !== "" && importStatus === "" ? Theme.warning : Theme.textMuted)
@@ -58,6 +65,7 @@ Scope {
     loading = true;
     switching = false;
     importing = false;
+    removing = false;
     errorText = "";
     switchError = "";
     importError = "";
@@ -69,6 +77,12 @@ Scope {
     selectedIndex = -1;
     targetPath = "";
     selectedPath = "";
+    pendingRemoveFile = "";
+    _removeOut = "";
+    _removeOutDone = false;
+    _removeExited = false;
+    _removeExitCode = 0;
+    _removeExitStatus = 0;
     resetLoadState();
     loadProc.running = true;
     if (!retryProc.running) retryProc.running = true;
@@ -128,7 +142,7 @@ Scope {
   }
 
   function moveSelection(delta) {
-    if (root.switching || root.importing || root.entries.length === 0) return;
+    if (root.switching || root.importing || root.removing || root.entries.length === 0) return;
     if (root.selectedIndex < 0) {
       root.selectedIndex = 0;
       return;
@@ -140,7 +154,7 @@ Scope {
   }
 
   function selectEntry(entry) {
-    if (root.switching || root.importing || !entry) return;
+    if (root.switching || root.importing || root.removing || !entry) return;
     root.switchError = "";
     root.pendingId = entry.id;
     root.switching = true;
@@ -148,12 +162,12 @@ Scope {
   }
 
   function selectSelected() {
-    if (root.importing || root.selectedIndex < 0 || root.selectedIndex >= root.entries.length) return;
+    if (root.importing || root.removing || root.selectedIndex < 0 || root.selectedIndex >= root.entries.length) return;
     root.selectEntry(root.entries[root.selectedIndex]);
   }
 
   function openFileChooser() {
-    if (root.loading || root.switching || root.importing || root.mode === "") return;
+    if (root.loading || root.switching || root.importing || root.removing || root.mode === "") return;
     root.importError = "";
     root.selectedPath = "";
     chooserProc.command = [
@@ -167,7 +181,7 @@ Scope {
   }
 
   function startImport(path) {
-    if (root.importing || root.switching || root.mode === "" || path === "") return;
+    if (root.importing || root.switching || root.removing || root.mode === "" || path === "") return;
     root.importError = "";
     root.importStatus = "Adding to " + root.mode + " mode…";
     root.targetPath = path;
@@ -196,6 +210,49 @@ Scope {
       syncText = result.message !== "" ? result.message : "Wallpaper sync pending";
     } else {
       importStatus = "Added " + result.target;
+      syncText = "";
+    }
+    refreshEntries();
+  }
+
+  function deleteSelected() {
+    if (root.loading || root.switching || root.importing || root.removing) return;
+    if (root.mode === "" || root.selectedIndex < 0 || root.selectedIndex >= root.entries.length) return;
+    var entry = root.entries[root.selectedIndex];
+    if (!entry) return;
+    if (entry.isCurrent) {
+      root.importStatus = "";
+      root.importError = "Cannot delete the active wallpaper; select another first";
+      return;
+    }
+    root.importError = "";
+    root.importStatus = "Deleting " + entry.filename + "…";
+    root.pendingRemoveFile = entry.filename;
+    root._removeOut = "";
+    root._removeOutDone = false;
+    root._removeExited = false;
+    root._removeExitCode = 0;
+    root._removeExitStatus = 0;
+    root.removing = true;
+    removeProc.running = true;
+  }
+
+  function maybeRemoveComplete() {
+    if (!removing) return;
+    if (!_removeExited || !_removeOutDone) return;
+    removing = false;
+    var result = WallpaperModel.parseImportResult(_removeOut);
+    if (_removeExitCode !== 0 || _removeExitStatus !== 0 || result.status === "error" || !result.ok) {
+      importStatus = "";
+      importError = result.message !== "" ? result.message : "Unable to delete wallpaper";
+      return;
+    }
+    importError = "";
+    if (result.pending) {
+      importStatus = "Deleted " + result.target + " (sync pending)";
+      syncText = result.target + " sync pending";
+    } else {
+      importStatus = "Deleted " + result.target;
       syncText = "";
     }
     refreshEntries();
@@ -297,6 +354,26 @@ Scope {
   }
 
   Process {
+    id: removeProc
+    command: ["sh", "-c", "exec wallpaper-remove \"$1\" \"$2\" 2>&1", "wallpaper-remove", root.mode, root.pendingRemoveFile]
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root._removeOut = text;
+        root._removeOutDone = true;
+        root.maybeRemoveComplete();
+      }
+    }
+    onExited: (exitCode, exitStatus) => {
+      root._removeExitCode = exitCode;
+      root._removeExitStatus = exitStatus;
+      root._removeExited = true;
+      root.maybeRemoveComplete();
+    }
+  }
+
+  Process {
     id: retryProc
     command: ["sh", "-c", "exec wallpaper-add --retry 2>&1"]
     running: false
@@ -392,10 +469,10 @@ Scope {
             width: addLabel.implicitWidth + 22
             height: 28
             radius: 6
-            color: addArea.containsMouse && !root.importing && !root.switching && !root.loading ? Theme.surfaceHover : Theme.surface
-            border.color: root.importing ? Theme.border : Theme.accentMuted
+            color: addArea.containsMouse && !root.importing && !root.switching && !root.loading && !root.removing ? Theme.surfaceHover : Theme.surface
+            border.color: root.importing || root.removing ? Theme.border : Theme.accentMuted
             border.width: 1
-            opacity: root.importing || root.switching || root.loading ? 0.5 : 1.0
+            opacity: root.importing || root.switching || root.loading || root.removing ? 0.5 : 1.0
 
             Text {
               id: addLabel
@@ -412,6 +489,36 @@ Scope {
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: root.openFileChooser()
+            }
+          }
+
+          Rectangle {
+            id: deleteButton
+            Layout.alignment: Qt.AlignVCenter
+            width: deleteLabel.implicitWidth + 22
+            height: 28
+            radius: 6
+            readonly property bool unavailable: root.loading || root.switching || root.importing || root.removing || root.selectedIndex < 0 || root.entries.length === 0
+            color: deleteArea.containsMouse && !deleteButton.unavailable ? Theme.surfaceHover : Theme.surface
+            border.color: deleteButton.unavailable ? Theme.border : Theme.error
+            border.width: 1
+            opacity: deleteButton.unavailable ? 0.5 : 1.0
+
+            Text {
+              id: deleteLabel
+              anchors.centerIn: parent
+              text: root.removing ? "Deleting…" : "Delete"
+              color: root.removing || root.importing || root.switching || root.loading ? Theme.textMuted : Theme.text
+              font.pixelSize: 11
+              font.family: root.font
+            }
+
+            MouseArea {
+              id: deleteArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.deleteSelected()
             }
           }
 
@@ -556,10 +663,11 @@ Scope {
                 cursorShape: Qt.PointingHandCursor
 
                 onEntered: {
-                  if (!root.switching && !root.importing) root.selectedIndex = tile.index;
+                  if (!root.switching && !root.importing && !root.removing) root.selectedIndex = tile.index;
                 }
 
                 onClicked: {
+                  if (root.switching || root.importing || root.removing) return;
                   root.selectedIndex = tile.index;
                   root.selectEntry(tile.modelData);
                 }

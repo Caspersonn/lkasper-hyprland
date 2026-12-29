@@ -418,6 +418,144 @@ let
       fi
     '';
   };
+
+  wallpaper-remove = pkgs.writeShellApplication {
+    name = "wallpaper-remove";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.git
+      pkgs.util-linux
+    ];
+    text = ''
+      repo_dir_default=${lib.escapeShellArg repoDir}
+      remote_default=${lib.escapeShellArg syncRemote}
+      branch_default=${lib.escapeShellArg syncBranch}
+      repo_dir="''${LKH_WALLPAPER_SYNC_REPO_DIR:-$repo_dir_default}"
+      remote="''${LKH_WALLPAPER_SYNC_REMOTE:-$remote_default}"
+      branch="''${LKH_WALLPAPER_SYNC_BRANCH:-$branch_default}"
+      data_dir="$HOME/${dataRoot}"
+      status_file="$data_dir/wallpaper-sync.status"
+      state_file="${stateDir}/state"
+
+      fail() {
+        echo "ERROR: $*" >&2
+        exit 1
+      }
+
+      mkdir -p "$data_dir"
+      exec 9>"$data_dir/wallpaper-sync.lock"
+      flock -w 30 9 || fail "another wallpaper sync operation is running"
+
+      if [ "''${1:-}" = "--retry" ] && [ ! -f "$status_file" ]; then
+        printf 'OK\tnone\n'
+        exit 0
+      fi
+
+      if [ "''${1:-}" = "--retry" ]; then
+        [ -n "$repo_dir" ] || fail "wallpaperSync.repoDir is not configured"
+        [ -d "$repo_dir" ] || fail "wallpaper sync directory does not exist: $repo_dir"
+        git -C "$repo_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "wallpaper sync directory is not a Git repository: $repo_dir"
+        read -r pending_mode pending_name < "$status_file" || true
+        if [ -z "''${pending_mode:-}" ] || [ -z "''${pending_name:-}" ]; then
+          rm -f "$status_file"
+          printf 'OK\tnone\n'
+          exit 0
+        fi
+        if git -C "$repo_dir" push "$remote" "HEAD:$branch" >/dev/null 2>&1; then
+          rm -f "$status_file"
+          printf 'RETRIED\t%s/%s\n' "$pending_mode" "$pending_name"
+        else
+          printf 'PENDING\t%s/%s\tpush retry failed\n' "$pending_mode" "$pending_name"
+        fi
+        exit 0
+      fi
+
+      [ "$#" -eq 2 ] || fail "usage: wallpaper-remove <light|dark> <filename>"
+      mode="$1"
+      filename="$2"
+      if [ "$mode" != "light" ] && [ "$mode" != "dark" ]; then
+        fail "mode must be light or dark"
+      fi
+      [ -n "$filename" ] || fail "missing wallpaper filename"
+      case "$filename" in
+        */*|*\\*|.*) fail "invalid wallpaper filename: $filename" ;;
+      esac
+      stem="''${filename%.*}"
+      ext="''${filename##*.}"
+      ext="''${ext,,}"
+      case "$ext" in
+        png|jpg|jpeg) ;;
+        *) fail "unsupported image extension: $filename" ;;
+      esac
+      [ -n "$stem" ] || fail "image filename has no stem: $filename"
+      if [ "$stem" = "." ] || [ "$stem" = ".." ]; then
+        fail "invalid image filename: $filename"
+      fi
+
+      [ -n "$repo_dir" ] || fail "wallpaperSync.repoDir is not configured"
+      [ -d "$repo_dir" ] || fail "wallpaper sync directory does not exist: $repo_dir"
+      git -C "$repo_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "wallpaper sync directory is not a Git repository: $repo_dir"
+
+      state_line=""
+      if [ -f "$state_file" ]; then
+        IFS= read -r state_line < "$state_file" || true
+        state_line="''${state_line%$'\r'}"
+      fi
+      active_mode="''${state_line##* }"
+      active_id="''${state_line% *}"
+      if [ "$active_mode" = "$mode" ] && [ "$active_id" = "$stem" ]; then
+        fail "cannot remove active wallpaper '$stem' ($mode); switch to another wallpaper first"
+      fi
+
+      if [ -f "$status_file" ]; then
+        read -r pending_mode pending_name < "$status_file" || true
+        if [ -n "''${pending_mode:-}" ] && [ -n "''${pending_name:-}" ]; then
+          if git -C "$repo_dir" push "$remote" "HEAD:$branch" >/dev/null 2>&1; then
+            rm -f "$status_file"
+          fi
+        else
+          rm -f "$status_file"
+        fi
+      fi
+
+      runtime_file="$data_dir/wallpapers/$mode/$filename"
+      repo_relative="wallpapers/$mode/$filename"
+      repo_file="$repo_dir/$repo_relative"
+      tracked=0
+      if git -C "$repo_dir" ls-files --error-unmatch -- "$repo_relative" >/dev/null 2>&1; then
+        tracked=1
+      fi
+      if [ ! -e "$runtime_file" ] && [ ! -e "$repo_file" ] && [ "$tracked" = 0 ]; then
+        fail "wallpaper '$filename' not found in $mode"
+      fi
+
+      if [ "$tracked" = 1 ]; then
+        git -C "$repo_dir" rm --quiet -- "$repo_relative" || fail "unable to stage wallpaper removal in sync repository"
+        if ! git -C "$repo_dir" commit --only -m "Remove wallpaper $mode/$filename" -- "$repo_relative" >/dev/null 2>&1; then
+          git -C "$repo_dir" restore --staged -- "$repo_relative" >/dev/null 2>&1 || true
+          git -C "$repo_dir" restore --source=HEAD --worktree -- "$repo_relative" >/dev/null 2>&1 || true
+          fail "unable to commit wallpaper removal to sync repository"
+        fi
+      elif [ -e "$repo_file" ]; then
+        rm -f -- "$repo_file"
+      fi
+
+      rm -f -- "$runtime_file"
+      bundle_dir="$HOME/${themeRoot}/$stem/$mode"
+      if [ -d "$bundle_dir" ]; then
+        rm -rf -- "$bundle_dir"
+        rmdir --ignore-fail-on-non-empty "$HOME/${themeRoot}/$stem" 2>/dev/null || true
+      fi
+
+      if git -C "$repo_dir" push "$remote" "HEAD:$branch" >/dev/null 2>&1; then
+        rm -f "$status_file"
+        printf 'OK\t%s/%s\n' "$mode" "$filename"
+      else
+        printf '%s %s\n' "$mode" "$filename" > "$status_file"
+        printf 'PENDING\t%s/%s\tpush failed\n' "$mode" "$filename"
+      fi
+    '';
+  };
 in
 {
   inherit
@@ -427,6 +565,7 @@ in
     theme-toggle
     theme-switch
     wallpaper-add
+    wallpaper-remove
     ;
 
   all = [
@@ -435,5 +574,6 @@ in
     theme-toggle
     theme-switch
     wallpaper-add
+    wallpaper-remove
   ];
 }

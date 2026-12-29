@@ -141,8 +141,11 @@
           target_id="${defaultWallpaperId}"
           target_mode="${defaultMode}"
           if [ -f "$state_file" ]; then
-            read -r saved_id saved_mode < "$state_file" || true
-            if [ -n "''${saved_id:-}" ]; then
+            saved_line=""
+            IFS= read -r saved_line < "$state_file" || true
+            saved_mode="''${saved_line##* }"
+            saved_id="''${saved_line% *}"
+            if [ -n "''${saved_id:-}" ] && [ "$saved_id" != "$saved_line" ]; then
               target_id="$saved_id"
             fi
             if [ "$saved_mode" = "light" ] || [ "$saved_mode" = "dark" ]; then

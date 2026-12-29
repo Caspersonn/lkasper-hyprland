@@ -155,6 +155,7 @@ let
         hyprctl reload >/dev/null 2>&1 || true
 
         pkill -USR1 -x foot >/dev/null 2>&1 || true
+        pkill -USR2 -f '^opencode *$' >/dev/null 2>&1 || true
 
         claude_settings="$HOME/.claude/settings.json"
         if [ -f "$claude_settings" ]; then

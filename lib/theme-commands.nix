@@ -211,8 +211,12 @@ let
       mode="${defaultMode}"
       state_root="${stateDir}"
       if [ -f "$state_root/state" ]; then
-        read -r saved_pair saved_mode < "$state_root/state" || true
-        if [ -n "''${saved_pair:-}" ] && [ -n "''${saved_mode:-}" ]; then
+        state_line=""
+        IFS= read -r state_line < "$state_root/state" || true
+        state_line="''${state_line%$'\r'}"
+        saved_mode="''${state_line##* }"
+        saved_pair="''${state_line% *}"
+        if [ -n "''${saved_pair:-}" ] && [ "$saved_pair" != "$state_line" ]; then
           if [ "$saved_mode" = "light" ] || [ "$saved_mode" = "dark" ]; then
             for ext in png jpg jpeg; do
               if [ -f "$HOME/${dataRoot}/wallpapers/$saved_mode/$saved_pair.$ext" ]; then
@@ -236,7 +240,9 @@ let
       theme-apply
     ];
     text = ''
-      read -r pair mode < <(theme-state)
+      state_line="$(theme-state)"
+      pair="''${state_line% *}"
+      mode="''${state_line##* }"
       if [ "$mode" = "light" ]; then
         next_mode="dark"
       else
@@ -279,7 +285,8 @@ let
         echo "usage: theme-switch <wallpaper-id>" >&2
         exit 1
       fi
-      read -r _ mode < <(theme-state)
+      state_line="$(theme-state)"
+      mode="''${state_line##* }"
       theme-apply "$target" "$mode"
     '';
   };

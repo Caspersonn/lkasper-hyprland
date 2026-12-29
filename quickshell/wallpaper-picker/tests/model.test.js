@@ -20,6 +20,18 @@ test("states require an id and mode", () => {
     id: "beach",
     mode: "dark"
   });
+  assert.deepEqual(model.parseState("Studio Ghibli Style dark\n"), {
+    ok: true,
+    error: "",
+    id: "Studio Ghibli Style",
+    mode: "dark"
+  });
+  assert.deepEqual(model.parseState("My Custom Wallpaper light"), {
+    ok: true,
+    error: "",
+    id: "My Custom Wallpaper",
+    mode: "light"
+  });
   assert.equal(model.parseState("beach").ok, false);
   assert.equal(model.parseState("beach dark extra").ok, false);
   assert.equal(model.parseState("beach blue").ok, false);

@@ -52,11 +52,11 @@ function parseState(raw) {
   if (text === "") {
     return { ok: false, error: "Theme state is missing or malformed", id: "", mode: "" };
   }
-  var parts = text.split(/\s+/);
-  if (parts.length !== 2 || (parts[1] !== "light" && parts[1] !== "dark")) {
+  var match = /^(.+\S)\s+(light|dark)$/.exec(text);
+  if (!match) {
     return { ok: false, error: "Theme state is missing or malformed", id: "", mode: "" };
   }
-  return { ok: true, error: "", id: parts[0], mode: parts[1] };
+  return { ok: true, error: "", id: match[1].trim(), mode: match[2] };
 }
 
 function parseListing(raw) {

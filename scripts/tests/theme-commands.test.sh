@@ -76,6 +76,15 @@ fi
 [ "$(cat "$HOME/.config/lkasper-hyprland/state")" = "beach dark" ]
 [ "$(readlink "$HOME/.config/lkasper-hyprland/current")" = "$HOME/.local/share/lkasper-hyprland/themes/beach/dark" ]
 
+cp "$repo_root/wallpapers/dark/beach.png" "$HOME/.local/share/lkasper-hyprland/wallpapers/dark/Studio Ghibli Style.jpg"
+cp "$repo_root/wallpapers/light/beach.png" "$HOME/.local/share/lkasper-hyprland/wallpapers/light/beach.png"
+run_quiet "$theme_apply" "Studio Ghibli Style" dark
+[ "$(run_quiet "$theme_state")" = "Studio Ghibli Style dark" ]
+[ "$(cat "$HOME/.config/lkasper-hyprland/state")" = "Studio Ghibli Style dark" ]
+[ "$(readlink "$HOME/.config/lkasper-hyprland/current")" = "$HOME/.local/share/lkasper-hyprland/themes/Studio Ghibli Style/dark" ]
+run_quiet "$theme_toggle"
+[ "$(run_quiet "$theme_state")" = "beach light" ]
+
 if find "$HOME/.local/share/lkasper-hyprland/themes" \( -name '.stage.*' -o -name '.old.*' \) | grep -q .; then
   echo "staging leftovers found" >&2
   exit 1
